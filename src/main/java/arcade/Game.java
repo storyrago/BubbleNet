@@ -27,6 +27,8 @@ public final class Game {
     public State state = State.READY;
     public double remaining = ROUND, countdown = 3, elapsed;
     public String result = "";
+    public int winner = -1;   // 끝났을 때 이긴 팀 번호, 무승부 -1. 네트워크 대전은 팀 = 자리 번호라서 곧 승자 자리
+    private boolean versus;   // 네트워크 대전이면 결과 문자열에 YOU/CPU 대신 승자 닉네임을 쓴다
     public int explosionSerial, pickupSerial;
 
     public static final class Player {
@@ -80,11 +82,24 @@ public final class Game {
         }
         log("물풍선을 놓고, 길을 열어보세요!");
     }
+    /** 네트워크 대전용. names[i]가 null이나 빈 문자열이면 AI, 아니면 그 닉네임의 사람. 모두 개인전(팀 = 자리 번호). */
+    public Game(long seed, Theme theme, String[] names) {
+        this(seed, Mode.SOLO, theme, 0);
+        int[][] spawns={{0,0},{14,12},{14,0},{0,12}};
+        players.clear();
+        for(int i=0;i<4;i++) {
+            boolean bot = i>=names.length || names[i]==null || names[i].isEmpty();
+            players.add(new Player(i,i,bot,Math.floorMod(i,2),spawns[i][0],spawns[i][1],bot?"CPU "+i:names[i]));
+        }
+        versus=true;
+    }
     public boolean inside(int x,int y){return x>=0&&y>=0&&x<COLS&&y<ROWS;}
     public Bomb bombAt(int x,int y){for(Bomb b:bombs)if(b.x==x&&b.y==y)return b;return null;}
     public boolean walkable(int x,int y){return inside(x,y)&&tiles[y][x]==0&&bombAt(x,y)==null;}
     public void log(String s){events.addFirst(s);while(events.size()>4)events.removeLast();}
     void cue(Cue cue){if(audioEvents.size()<32)audioEvents.addLast(cue);}
+    /** 네트워크 대전에서 연결이 끊긴 플레이어를 탈락시킨다. 이미 탈락했으면 아무것도 하지 않는다. */
+    public void forfeit(Player p){if(p.life!=Life.OUT){eliminate(p);log(p.name+" 연결 끊김");}}
     public void pause(){if(state==State.PLAYING)state=State.PAUSED;else if(state==State.PAUSED)state=State.PLAYING;}
 
     public void update(double dt) {
@@ -116,6 +131,8 @@ public final class Game {
         Set<Integer> teams=new HashSet<>();for(Player p:players)if(p.life!=Life.OUT)teams.add(p.team);
         if(teams.size()<=1||remaining<=0){
             state=State.FINISHED;
+            if(teams.size()==1)winner=teams.iterator().next();
+            if(versus){result=winner<0?"DRAW":players.get(winner).name+" WIN!";cue(winner<0?Cue.DRAW:Cue.WIN);return;}
             if(teams.size()!=1)result="DRAW";
             else if(teams.contains(players.get(0).team))result="YOU WIN!";
             else if(mode!=Mode.SOLO&&teams.contains(players.get(1).team))result="PLAYER 2 WINS!";

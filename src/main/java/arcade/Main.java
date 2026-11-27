@@ -13,6 +13,9 @@ public final class Main {
         if(args.length>0&&args[0].equals("--crop-items")){
             System.setProperty("java.awt.headless","true");Sprites.exportItems(new File(args.length>1?args[1]:"assets/cropped-items"));return;
         }
+        if(args.length>0&&args[0].equals("--gen-assets")){
+            System.setProperty("java.awt.headless","true");AssetGen.generate(new File(args.length>1?args[1]:"assets/sprites"));return;
+        }
         if(args.length>0&&args[0].equals("--check-audio")){Sound.verify();return;}
         if(args.length>0&&args[0].equals("--audio-smoke")){Sound.smoke();return;}
         if(args.length>0&&args[0].equals("--crop-sprites")){
@@ -52,7 +55,7 @@ public final class Main {
     }
     static final class Panel extends JPanel {
         static final int W=800,H=600,T=40,BX=20,BY=30;
-        static final BufferedImage MATCH_FRAME=Sprites.load("GameBackGround");
+        static final BufferedImage MATCH_FRAME=Sprites.load("match-frame");
         double matchClock;
         final Set<Integer> keys=new HashSet<>();
         final java.util.List<Hit> hits=new ArrayList<>();
@@ -61,7 +64,11 @@ public final class Main {
         Game.Mode mode=Game.Mode.SOLO;
         Game.Theme theme=Game.Theme.VILLAGE;
         int character,hoverX=-1,hoverY=-1;
-        boolean help;
+        boolean help,remote; // remote: 상태를 서버에서 받아 그리기만 하는 관전 모드
+        int me=-1;           // 네트워크 대전에서 내 자리(0~3). -1이면 관전 또는 오프라인
+        Runnable onKeys;     // 눌린 키 집합이 바뀔 때마다 EDT에서 호출(대전 화면이 INPUT 전송에 사용)
+        String notice="";    // remote 결과 화면에 버튼 대신 보여 줄 서버 안내문
+        final javax.swing.Timer timer=new javax.swing.Timer(16,e->tick());
         double clock,accumulator;
         long last=System.nanoTime();
         record Hit(Rectangle box,Runnable action){}
@@ -71,16 +78,17 @@ public final class Main {
             int[] codes={KeyEvent.VK_UP,KeyEvent.VK_DOWN,KeyEvent.VK_LEFT,KeyEvent.VK_RIGHT,KeyEvent.VK_SPACE,KeyEvent.VK_N,KeyEvent.VK_W,KeyEvent.VK_A,KeyEvent.VK_S,KeyEvent.VK_D,KeyEvent.VK_F,KeyEvent.VK_G,KeyEvent.VK_ESCAPE,KeyEvent.VK_ENTER,KeyEvent.VK_M,KeyEvent.VK_H};
             for(int code:codes)for(boolean release:new boolean[]{false,true}){
                 String id=code+":"+release;getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(code,0,release),id);
-                getActionMap().put(id,new AbstractAction(){public void actionPerformed(ActionEvent e){if(release)keys.remove(code);else if(keys.add(code))pressed(code);}});
+                getActionMap().put(id,new AbstractAction(){public void actionPerformed(ActionEvent e){if(release)keys.remove(code);else if(keys.add(code))pressed(code);if(onKeys!=null)onKeys.run();}});
             }
-            addMouseListener(new MouseAdapter(){@Override public void mousePressed(MouseEvent e){Point p=point(e);for(Hit h:new ArrayList<>(hits))if(h.box.contains(p)){h.action.run();sound.play(Game.Cue.CLICK);repaint();break;}requestFocusInWindow();}});
+            addMouseListener(new MouseAdapter(){@Override public void mousePressed(MouseEvent e){Point p=point(e);if(remote)return;for(Hit h:new ArrayList<>(hits))if(h.box.contains(p)){h.action.run();sound.play(Game.Cue.CLICK);repaint();break;}requestFocusInWindow();}});
             addMouseMotionListener(new MouseMotionAdapter(){@Override public void mouseMoved(MouseEvent e){Point p=point(e);hoverX=p.x;hoverY=p.y;repaint();}});
-            if(animate)new javax.swing.Timer(16,e->tick()).start();
+            if(animate)timer.start();
         }
         Point point(MouseEvent e){double scale=Math.min(getWidth()/(double)W,getHeight()/(double)H);return new Point((int)((e.getX()-(getWidth()-W*scale)/2)/scale),(int)((e.getY()-(getHeight()-H*scale)/2)/scale));}
         void start(){sound.reset();game=new Game(System.nanoTime(),mode,theme,character);keys.clear();help=false;accumulator=0;matchClock=0;}
         void lobby(){sound.reset();game=null;keys.clear();}
         void pressed(int code){
+            if(remote)return;
             if(code==KeyEvent.VK_M)sound.toggle();
             if(code==KeyEvent.VK_H){toggleHelp();return;}
             if(code==KeyEvent.VK_ENTER){if(game==null||game.state==Game.State.FINISHED)start();else if(game.state==Game.State.PAUSED){help=false;game.pause();}}
@@ -90,7 +98,8 @@ public final class Main {
         void tick(){
             long now=System.nanoTime();double dt=Math.min(.1,(now-last)/1e9);last=now;clock+=dt;accumulator+=dt;
             while(accumulator>=1.0/60){
-                if(game!=null){
+                if(game!=null&&remote){matchClock+=1.0/60;Spectate.advance(game,1.0/60);}
+                else if(game!=null){
                     if(!help&&game.state==Game.State.PLAYING){input(game.players.get(0),new int[]{KeyEvent.VK_DOWN,KeyEvent.VK_LEFT,KeyEvent.VK_RIGHT,KeyEvent.VK_UP},KeyEvent.VK_SPACE,KeyEvent.VK_N);
                         if(mode!=Game.Mode.SOLO)input(game.players.get(1),new int[]{KeyEvent.VK_S,KeyEvent.VK_A,KeyEvent.VK_D,KeyEvent.VK_W},KeyEvent.VK_F,KeyEvent.VK_G);}
                     if(!help){if(game.state==Game.State.PLAYING)matchClock+=1.0/60;game.update(1.0/60);}
@@ -124,7 +133,7 @@ public final class Main {
         }
         void lobby(Graphics2D g){
             g.setColor(new Color(0,99,184));g.fillRect(0,0,W,H);
-            Art.text(g,"Crazy Arcade",20,31,25,Color.WHITE);Art.text(g,"비공식 팬 게임 · 로컬 대기실",230,29,12,new Color(151,229,255));
+            Art.text(g,"BubbleNet",20,31,25,Color.WHITE);Art.text(g,"로컬 대기실",230,29,12,new Color(151,229,255));
             button(g,616,10,78,26,sound.enabled()?"소리 ON":"소리 OFF",false,sound::toggle);button(g,704,10,76,26,"도움말",false,this::toggleHelp);
             panel(g,16,48,554,346,"대기실  /  캐릭터 선택");
             for(int i=0;i<8;i++){
@@ -147,7 +156,7 @@ public final class Main {
             for(int i=0;i<3;i++){final int n=i;button(g,596,306+i*34,176,28,modes[i],mode.ordinal()==i,()->mode=Game.Mode.values()[n]);}
             String[] maps={"빌리지","숲","캔디"};for(int i=0;i<3;i++){final int n=i;button(g,596+i*60,420,56,30,maps[i],theme.ordinal()==i,()->theme=Game.Theme.values()[n]);}
             panel(g,16,406,554,132,"안내");
-            Art.text(g,"블록을 터뜨려 풍선 · 물약 · 롤러를 모으세요.",30,454,13,Color.WHITE);
+            Art.text(g,"블록을 터뜨려 풍선 · 물약 · 부츠를 모으세요.",30,454,13,Color.WHITE);
             Art.text(g,"1P  방향키 / SPACE 물풍선 / N 바늘",30,481,13,new Color(185,241,255));
             Art.text(g,"2P  WASD / F 물풍선 / G 바늘",30,508,13,new Color(185,241,255));
             button(g,584,486,200,52,"게임 시작  ENTER",true,this::start);
@@ -168,17 +177,22 @@ public final class Main {
                 for(Game.Player p:game.players)if((int)Math.round(p.renderY())==y){
                     double px=BX+p.renderX()*T+20,py=BY+p.renderY()*T+38;
                     if(p.invulnerable<=0||((int)(matchClock*12)%2==0))Art.character(board,px,py,1,p.character,p.facing,p.moving()?p.walk:0,p.life,matchClock);
-                    if(p.life!=Game.Life.OUT){Art.round(board,(int)px-16,(int)py+2,32,12,6,p.team==0?new Color(29,126,232):Art.COLORS[p.character].darker());Art.center(board,p.id==0?"1P":p.id==1&&mode!=Game.Mode.SOLO?"2P":"AI",(int)px,(int)py+11,8,Color.WHITE);}
+                    if(p.life!=Game.Life.OUT){String tag=label(p);int tw=Math.max(32,tag.length()*9+8);Art.round(board,(int)px-tw/2,(int)py+2,tw,12,6,p.id==me?new Color(236,155,32):p.team==0?new Color(29,126,232):Art.COLORS[p.character].darker());Art.center(board,tag,(int)px,(int)py+11,8,Color.WHITE);}
                     if(p.life==Game.Life.TRAPPED){Art.round(board,(int)px-19,(int)py-60,38,5,4,new Color(22,88,144));Art.round(board,(int)px-19,(int)py-60,(int)(38*p.trapped/Game.TRAP),5,4,new Color(255,205,92));}
                 }
             }
             for(Game.Particle p:game.particles){board.setColor(p.wood?new Color(242,183,100):new Color(216,252,255));board.fillOval((int)(BX+p.x*T),(int)(BY+p.y*T),p.wood?6:4,p.wood?6:9);}board.dispose();
             sidebar(g);
             Art.text(g,"1P 방향키 · SPACE 풍선 · N 바늘",20,578,11,Color.WHITE);
-            Art.text(g,mode==Game.Mode.SOLO?"ESC 일시정지 / H 도움말":"2P WASD · F 풍선 · G 바늘",335,578,11,new Color(174,235,255));
+            if(!remote)Art.text(g,mode==Game.Mode.SOLO?"ESC 일시정지 / H 도움말":"2P WASD · F 풍선 · G 바늘",335,578,11,new Color(174,235,255));
             if(game.state==Game.State.READY){veil(g);Art.center(g,"READY?",320,240,40,Color.WHITE);Art.center(g,""+Math.max(1,(int)Math.ceil(game.countdown)),320,330,80,new Color(255,220,100));}
             if(game.state==Game.State.PAUSED&&!help)pauseOverlay(g);
             if(game.state==Game.State.FINISHED)result(g);
+        }
+        /** 캐릭터 아래 이름표. 대전에서는 내 캐릭터를 "나", 다른 사람은 닉네임(앞 5글자), 빈 자리는 AI로 표시한다. */
+        String label(Game.Player p){
+            if(me<0)return p.id==0?"1P":p.id==1&&mode!=Game.Mode.SOLO?"2P":"AI";
+            return p.id==me?"나":p.bot?"AI":p.name.length()>5?p.name.substring(0,5):p.name;
         }
         String themeName(){return switch(theme){case VILLAGE->"빌리지";case FOREST->"포레스트";case CANDY->"캔디";};}
         void sidebar(Graphics2D g){
@@ -191,13 +205,14 @@ public final class Main {
                     Game.Player p=game.players.get(i);
                     Art.character(g,682,y+34,.55,p.character,0,0,p.life,matchClock);
                     Art.center(g,""+(i+1),717,y+14,10,Color.WHITE);
-                    Art.center(g,p.name,754,y+14,10,Color.WHITE);
+                    Art.center(g,p.id==me?p.name+" (나)":p.name,754,y+14,10,p.id==me?new Color(255,220,100):Color.WHITE);
                     Art.text(g,p.life==Game.Life.TRAPPED?"HELP!":p.life==Game.Life.OUT?"OUT":Art.NAMES[p.character],732,y+33,10,p.life==Game.Life.TRAPPED?Color.YELLOW:new Color(174,233,255));
                 }else Art.center(g,"―",753,y+15,11,new Color(79,155,213));
             }
-            Game.Player p=game.players.get(0);
+            Game.Player p=game.players.get(Math.max(0,me));
             Art.item(g,692,506,Game.Item.NEEDLE,0);Art.text(g,"N ×"+p.needles,731,495,13,Color.WHITE);
             Art.text(g,"풍선 "+p.capacity,731,516,10,Color.WHITE);Art.text(g,"물줄기 "+p.power,731,531,10,Color.WHITE);
+            if(remote)return; // 관전·대전 화면에서는 동작하지 않는 버튼을 그리지 않는다
             button(g,643,561,149,32,"나가기",false,()->{if(game.state==Game.State.PLAYING)game.pause();else lobby();});
             button(g,643,444,72,19,sound.enabled()?"소리 ON":"소리 OFF",false,sound::toggle);
             button(g,722,444,70,19,"도움말",false,this::toggleHelp);
@@ -211,11 +226,12 @@ public final class Main {
         void result(Graphics2D g){
             veil(g);hits.clear();panel(g,220,160,360,280,"RESULT");
             Art.star(g,400,220,25,new Color(255,220,79));Art.center(g,game.result,400,280,30,Color.WHITE);
+            if(remote){Art.center(g,notice,400,335,16,new Color(255,220,100));Art.center(g,"잠시 후 대기실로 돌아갑니다",400,385,13,new Color(189,238,255));return;}
             button(g,250,310,300,42,"다시 대결  ENTER",true,this::start);button(g,250,373,300,42,"로비로 돌아가기",false,this::lobby);
         }
         void help(Graphics2D g){
             veil(g);hits.clear();panel(g,90,85,620,430,"HOW TO PLAY");
-            String[] lines={"1P   방향키 이동 / SPACE 물풍선 / N 바늘","2P   WASD 이동 / F 물풍선 / G 바늘","물풍선은 2.4초 뒤 십자 방향으로 터집니다.","상자는 부서지고, 단단한 블록은 물줄기를 막습니다.","물방울에 갇히면 6초 안에 바늘이나 팀원으로 탈출하세요.","팀원이 닿으면 구출! 적이 닿으면 즉시 탈락합니다.","풍선 = 설치 수 / 물약 = 물줄기 / 롤러 = 속도 증가"};
+            String[] lines={"1P   방향키 이동 / SPACE 물풍선 / N 바늘","2P   WASD 이동 / F 물풍선 / G 바늘","물풍선은 2.4초 뒤 십자 방향으로 터집니다.","상자는 부서지고, 단단한 블록은 물줄기를 막습니다.","물방울에 갇히면 6초 안에 바늘이나 팀원으로 탈출하세요.","팀원이 닿으면 구출! 적이 닿으면 즉시 탈락합니다.","풍선 = 설치 수 / 물약 = 물줄기 / 부츠 = 속도 증가"};
             int y=151;for(String line:lines){Art.text(g,line,116,y,14,Color.WHITE);y+=39;}
             button(g,116,448,568,42,"알겠어요!  H / ESC",true,()->help=false);
         }

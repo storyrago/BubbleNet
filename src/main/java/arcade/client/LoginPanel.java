@@ -14,10 +14,13 @@ public class LoginPanel extends JPanel {
     public final JLabel status = new JLabel(" ");
 
     final JFrame owner;
+    /** 접속에 성공하면 EDT에서 호출된다. 기본 동작은 대기실 창 열기. 테스트에서는 바꿔 끼운다. */
+    public java.util.function.Consumer<LobbyPanel> onConnected;
 
     public LoginPanel(JFrame owner) {
         super(new BorderLayout(10, 10));
         this.owner = owner;
+        onConnected = lobby -> { new LobbyFrame(lobby).setVisible(true); if (owner != null) owner.dispose(); };
         build();
         connectButton.addActionListener(e -> connect());
         nickField.addActionListener(e -> connect());
@@ -41,17 +44,35 @@ public class LoginPanel extends JPanel {
         root.setPreferredSize(new Dimension(340, 200));
     }
 
-    void connect() {
-        String nick = nickField.getText().trim();
+    /** 포트 입력값 검사. NumberFormatException은 IllegalArgumentException의 하위 클래스라 한 종류로 묶인다. */
+    static int parsePort(String text) {
+        int port = Integer.parseInt(text.trim());
+        if (port < 1 || port > 65535) throw new IllegalArgumentException("범위 밖: " + port);
+        return port;
+    }
+
+    /** 버튼을 누르면 EDT에서 실행된다. 입력값만 여기서 검사하고, 오래 걸릴 수 있는 연결은 별도 스레드에 맡긴다. */
+    public void connect() {
+        String nick = nickField.getText().trim(), host = hostField.getText().trim();
         if (nick.isEmpty()) { status.setText("닉네임을 입력하세요"); return; }
+        int port;
+        try { port = parsePort(portField.getText()); }
+        catch (IllegalArgumentException ex) { status.setText("포트는 1~65535 사이의 숫자여야 합니다"); return; }
         LobbyPanel lobby = new LobbyPanel(nick);
-        try {
-            lobby.net.connect(hostField.getText().trim(), Integer.parseInt(portField.getText().trim()), nick);
-        } catch (IOException | NumberFormatException ex) {
-            JOptionPane.showMessageDialog(this, "접속 실패: " + ex.getMessage(), "오류", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-        new LobbyFrame(lobby).setVisible(true);
-        if (owner != null) owner.dispose();
+        connectButton.setEnabled(false);
+        status.setText("접속 중...");
+        Thread worker = new Thread(() -> {
+            try {
+                lobby.net.connect(host, port, nick);                         // 최대 3초 블로킹
+                SwingUtilities.invokeLater(() -> onConnected.accept(lobby));
+            } catch (IOException ex) {                                       // 체크 예외: 반드시 처리해야 컴파일된다
+                SwingUtilities.invokeLater(() -> {
+                    status.setText(NetClient.describe(ex));
+                    connectButton.setEnabled(true);
+                });
+            }
+        }, "connect");
+        worker.setDaemon(true);
+        worker.start();
     }
 }

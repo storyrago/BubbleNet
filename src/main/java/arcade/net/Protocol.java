@@ -2,7 +2,8 @@ package arcade.net;
 
 /** 한 줄 = 메시지 하나. 첫 필드는 종류, 나머지는 '|'로 구분한 인자. */
 public final class Protocol {
-    public static final int PORT = 5555;
+    public static final int PORT = 5555;                    // TCP: 접속, 방, 채팅
+    public static final int UDP_PORT = 5556;                // UDP: 경기 상태(STATE) 실험용
     public static final String SEP = "|";
 
     public static final String JOIN = "JOIN";               // JOIN|닉네임
@@ -13,6 +14,24 @@ public final class Protocol {
     public static final String ROOM_STATE = "ROOM_STATE";   // ROOM_STATE|방번호|닉1,닉2,...
     public static final String CHAT = "CHAT";               // CHAT|내용 / CHAT|닉네임|내용
     public static final String SYS = "SYS";                 // SYS|안내문
+    public static final String ERR = "ERR";                 // ERR|형식이 틀린 이유 (연결은 유지)
+
+    // ---- 경기 (12주차). TCP로 보내는 것: START, INPUT, RESULT / UDP로 보내는 것: HELLO, STATE ----
+    // START                              클라이언트 -> 서버. 방장만 가능. 방 인원 1~4명, 빈 자리는 AI
+    // START|seed|theme|udpPort|slot|token|닉0,닉1,닉2,닉3
+    //                                    서버 -> 방 전원. slot은 받는 사람의 자리(0~3), AI 자리의 닉은 빈 문자열
+    //                                    theme은 Game.Theme 이름(VILLAGE 등), token은 UDP 등록용 문자열
+    public static final String START = "START";
+    // INPUT|dir|bomb|needle              클라이언트 -> 서버. 눌린 키 상태가 바뀔 때만 보낸다
+    //                                    dir: -1(없음) 0(아래) 1(왼쪽) 2(오른쪽) 3(위) = Game.DIR 순서, bomb/needle: 0 또는 1
+    public static final String INPUT = "INPUT";
+    // RESULT|winnerSlot|안내문           서버 -> 방 전원. 무승부이면 winnerSlot = -1. 이후 방은 대기 상태로 돌아간다
+    public static final String RESULT = "RESULT";
+    // UDP HELLO|token                    클라이언트 -> 서버 udpPort. 경기 중 1초마다. 서버는 token으로 방과 자리를 찾아 주소를 기억
+    // UDP STATE                          서버 -> 클라이언트. StateCodec.encode() 바이트, 초당 20회
+
+    public static final String HELLO = "HELLO";             // UDP: 상태를 보내 달라는 요청 겸 생존 신호
+    public static final String BYE = "BYE";                 // UDP: 그만 보내 달라는 요청
 
     private Protocol() {}
 
@@ -20,4 +39,18 @@ public final class Protocol {
     public static String[] parse(String line) { return line.split("\\|", -1); }
 
     public static String join(String... fields) { return String.join(SEP, fields); }
+
+    /** 필드가 count개보다 적으면 체크 예외를 발생시킨다. f[1], f[2]를 읽기 전에 호출한다. */
+    public static String[] need(String[] f, int count) throws BadMessageException {
+        if (f.length < count)
+            throw new BadMessageException(f[0] + ": 필드 " + count + "개가 필요한데 " + f.length + "개를 받음");
+        return f;
+    }
+
+    /** i번째 필드를 정수로 읽는다. 언체크 예외인 NumberFormatException을 체크 예외로 바꿔 던진다. */
+    public static int intField(String[] f, int i) throws BadMessageException {
+        need(f, i + 1);
+        try { return Integer.parseInt(f[i].trim()); }
+        catch (NumberFormatException e) { throw new BadMessageException(f[0] + ": 숫자가 아님 \"" + f[i] + "\""); }
+    }
 }

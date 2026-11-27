@@ -6,9 +6,11 @@ import java.util.List;
 
 /** 방 하나. 참가자 목록을 바꾸는 메소드와 순회하는 메소드를 모두 synchronized로 묶는다. */
 public class Room {
+    static final int MAX_MEMBERS = 4;              // 경기 자리 수와 같다. 입장 단계에서 막는다
     final int id;
     final String name;
     ClientHandler host;
+    volatile Match match;                              // 경기 중이면 null이 아님. INPUT을 넘길 때 잠금 없이 읽는다
     private final Rooms rooms;
     private final List<ClientHandler> members = new ArrayList<>();
 
@@ -22,12 +24,33 @@ public class Room {
     }
 
     synchronized void leave(ClientHandler c) {
+        if (match != null) match.leave(c);             // 경기 중이면 탈락 처리(큐에 넣기만 하고 바로 돌아온다)
         members.remove(c); c.room = null;
-        if (members.isEmpty()) { rooms.remove(id); return; }
+        if (members.isEmpty()) return;                 // 빈 방은 Rooms.leaveCurrent가 목록에서 지운다
         if (host == c) host = members.get(0);          // 방장 위임
         broadcast(Protocol.join(Protocol.SYS, c.nickname + "님이 퇴장했습니다"));
         broadcast(Protocol.join(Protocol.ROOM_STATE, String.valueOf(id), names()));
     }
+
+    /** 경기를 시작한다. Rooms.start가 Rooms의 잠금을 잡고 호출하므로 시작과 입장이 동시에 일어나지 않는다. 거절 이유를 돌려준다. */
+    synchronized String start(ClientHandler c, MatchUdp udp) {
+        if (host != c) return "START: 방장만 경기를 시작할 수 있음";
+        if (match != null) return "START: 이미 경기 중";
+        if (members.size() > 4) return "START: 4명까지만 경기할 수 있음 (현재 " + members.size() + "명)";
+        match = new Match(this, members, udp);
+        match.begin();
+        return null;
+    }
+
+    /** 틱 스레드가 경기를 마치고 호출한다. 결과를 알리고 대기 상태로 돌아간다(다시 START 가능). */
+    synchronized void finish(Match m, String result) {
+        if (match != m) return;
+        match = null;
+        if (result != null) broadcast(result);
+        if (!members.isEmpty()) broadcast(Protocol.join(Protocol.ROOM_STATE, String.valueOf(id), names()));
+    }
+
+    synchronized boolean playing() { return match != null; }
 
     synchronized void broadcast(String msg) {
         for (ClientHandler c : members) c.send(msg);

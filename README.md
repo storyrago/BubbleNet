@@ -1,12 +1,12 @@
 # Bubble Arcade · Java Swing
 
-> **UI·재생 속도 업데이트:** 800×600 화면, 40px 타일, 다운로드한 파란 경기 프레임, 오른쪽 타이머·8칸 참가자 패널·아이템 슬롯과 대기실 UI를 적용했습니다. 실제 참가자는 4명입니다. 걷기는 프레임당 60ms, 풍선은 200ms, 아이템은 400ms로 재생합니다. 풍선이 3배 빠르게 재생되던 시간 계산을 수정했고 일시정지 시 경기 애니메이션도 정지합니다. [적용 기준과 차이](docs/CLASSIC_UI.md). 최신 화면은 `build/classic-previews/`입니다.
+> **UI·재생 속도 업데이트:** 800×600 화면, 40px 타일, 자체 제작한 파란 경기 프레임, 오른쪽 타이머·8칸 참가자 패널·아이템 슬롯과 대기실 UI를 적용했습니다. 실제 참가자는 4명입니다. 걷기는 프레임당 60ms, 풍선은 200ms, 아이템은 400ms로 재생합니다. 풍선이 3배 빠르게 재생되던 시간 계산을 수정했고 일시정지 시 경기 애니메이션도 정지합니다. [적용 기준과 차이](docs/CLASSIC_UI.md). 최신 화면은 `build/classic-previews/`입니다.
 
-> **도트 적용 업데이트:** 현재 버전은 웹에서 다운로드한 배찌·로두마니 인게임 스프라이트(각 4방향×6프레임), 물풍선, 감금 물방울, 빌리지 타일을 사용합니다. 최신 자산 목록과 출처는 [자산 기록](assets/ATTRIBUTION.md)을 확인하세요. 다오는 아직 포함하지 않습니다. 캐릭터 선택은 2종이며 참가자는 기존대로 4명입니다.
+> **자체 도트 에셋:** 캐릭터 패킷·소켓(각 4방향×6프레임), 물풍선, 감금 물방울, 아이템 4종, 빌리지 타일, 경기 프레임은 모두 `AssetGen.java`가 코드로 그린 자체 제작 도트입니다. 목록과 규격은 [자산 기록](assets/ATTRIBUTION.md)을 확인하세요. 캐릭터 선택은 2종이며 참가자는 4명입니다.
 
-도트 버전 화면: `build/pixel-previews/`. 원본 PNG: `assets/original/`. 개별 크롭 48장: `assets/cropped/`. `sh run.sh --crop-sprites assets/cropped`로 크롭을 재생성할 수 있습니다. PNG는 JAR에도 포함되므로 추가 다운로드가 필요 없습니다.
+스프라이트 시트: `assets/sprites/`. `sh run.sh --gen-assets`로 전부 다시 그립니다. 개별 프레임 48장: `assets/cropped/` (`sh run.sh --crop-sprites assets/cropped`). PNG는 JAR에도 포함되므로 추가 다운로드가 필요 없습니다.
 
-크레이지 아케이드의 물풍선 대전 규칙을 참고한 **오프라인 Java Swing 팬 프로젝트**입니다. 다운로드한 인게임 도트 자산을 포함하며 실행 시 서버·외부 라이브러리·추가 다운로드가 필요 없습니다. 원작 클라이언트 전체의 복제본은 아닙니다.
+크레이지 아케이드의 물풍선 대전 규칙을 참고한 **오프라인 Java Swing 팬 프로젝트**입니다. 이미지는 자체 제작 도트이고 효과음은 다운로드한 음원이며, 실행 시 서버·외부 라이브러리·추가 다운로드가 필요 없습니다. 원작 클라이언트 전체의 복제본은 아닙니다.
 
 ## 실행
 
@@ -60,8 +60,8 @@ java -cp build\classes arcade.Main
 - 물줄기를 맞으면 6초 감금. 바늘 또는 팀원 접촉으로 탈출. 적 접촉/시간 만료 시 탈락.
 - 바늘은 시작 시 1개. 탈출 후 1.2초 보호.
 - 물풍선 수·물줄기 길이·속도·바늘 아이템.
-- 아이템도 인게임 도트 적용: 물풍선·물약·롤러스케이트는 3프레임, 바늘은 인게임 아이템 창 크롭. 맵 드랍/보유 슬롯에 동일 적용. 출처와 크롭 좌표는 `assets/items-provenance.json`.
-- 배찌·로두마니 2종의 도트 캐릭터와 빌리지/포레스트/캔디 테마. 참가자는 4명이며 캐릭터가 중복될 수 있습니다. 원작의 특정 맵 배치를 재현하지 않습니다.
+- 아이템 도트: 물풍선·물약·부츠·바늘 모두 3프레임. 맵 드랍과 보유 슬롯에 같은 그림을 씁니다.
+- 패킷·소켓 2종의 도트 캐릭터와 빌리지/포레스트/캔디 테마. 참가자는 4명이며 캐릭터가 중복될 수 있습니다. 원작의 특정 맵 배치를 재현하지 않습니다.
 - 걷기, 방향 전환, 풍선 맥동, 감금, 파편, 물줄기, 탈출 깜박임 애니메이션.
 - 공개 저장소에서 받은 효과음 11개와 30초 반복 BGM. 설치/폭발/획득/감금/구출/탈락/시작/승패/클릭에 연결. M 또는 소리 버튼으로 전체 음소거.
 - AI의 폭발 예상, 연쇄 반응 시간 반영, 안전 경로 탐색, 아이템 수집, 블록 파괴, 구출/적 추적.
@@ -69,9 +69,9 @@ java -cp build\classes arcade.Main
 
 ## 자료와 그래픽
 
-[조사 및 설계 기록](docs/RESEARCH.md)에 웹 출처, 관찰 내용, 게임에 적용한 결정, 원작과의 차이를 정리했습니다. [자산 목록](assets/ATTRIBUTION.md)에 캐릭터 원화·스프라이트·배포 가능 자산의 검색 결과와 실제 포함 여부를 기록했습니다.
+[조사 및 설계 기록](docs/RESEARCH.md)에 웹 출처, 관찰 내용, 게임에 적용한 결정, 원작과의 차이를 정리했습니다. [자산 목록](assets/ATTRIBUTION.md)에 자체 제작 이미지의 규격과 다운로드한 음원의 출처를 기록했습니다.
 
-터미널 다운로드 실패 후 GitHub 연결로 실제 도트 PNG를 확보했습니다. `Sprites.java`가 원본 시트를 픽셀 변경 없이 크롭하고 nearest-neighbor 방식으로 표시합니다. 원본 출처·프레임 규격·권리 정보는 `assets/ATTRIBUTION.md`, 파일별 Git blob SHA는 `assets/provenance.json`에 기록했습니다.
+`AssetGen.java`가 정수 ARGB 캔버스에 도형 마스크·베벨·외곽선으로 도트를 찍어 시트를 만들고, `Sprites.java`가 셀 단위로 잘라 nearest-neighbor 방식으로 표시합니다. 프레임 규격은 `assets/ATTRIBUTION.md`에 있습니다.
 
 ## 개발과 검증
 
@@ -89,12 +89,46 @@ sh run.sh --crop-items assets/cropped-items
 | `Game.java` | UI와 분리한 게임 상태, 충돌, 폭발, 아이템, AI, 승패 |
 | `Main.java` | Swing 창, 키 바인딩, 60Hz 고정 업데이트, 화면과 메뉴 |
 | `Art.java` | UI, 자체 테마, 스프라이트 렌더러 연결 |
-| `Sprites.java` | 다운로드 PNG 로딩·크롭·방향 매핑·도트 애니메이션 |
+| `Sprites.java` | 스프라이트 시트 로딩·셀 분할·도트 애니메이션 |
+| `AssetGen.java` | 캐릭터·물풍선·아이템·타일·경기 프레임 도트 생성 |
 | `Sound.java` | WAV 디코딩, 효과음 동시 재생, BGM 반복/일시정지/음소거, 출력 장치 오류 처리 |
 | `GameTest.java` | 규칙 회귀 검증, 12개 시드 전체 경기, UI 입력 전이 |
 
 JDK 26에서 Java 17 타깃 컴파일 및 헤드리스 테스트/PNG 렌더링을 검증했습니다. 현재 작업 환경에서는 네이티브 AWT 창 실행이 `Abort trap: 6`으로 종료되어 **실제 창에서의 키보드·마우스 조작 및 오디오 청취는 미검증**입니다. 일반 데스크톱 세션에서 `sh run.sh`로 실행해야 합니다.
 
-현재 범위에 온라인 소켓 대전, 계정/상점, 원작의 탈것·특수 맵·랭크 시스템은 포함하지 않습니다. 이동은 격자 판정 + 부드러운 화면 보간 방식이므로 원작의 픽셀 단위 모서리 통과 판정과 다릅니다.
+현재 범위에 온라인 소켓 대전(대기실과 상태 전송 실험까지만 구현, 아래 '네트워크' 참고), 계정/상점, 원작의 탈것·특수 맵·랭크 시스템은 포함하지 않습니다. 이동은 격자 판정 + 부드러운 화면 보간 방식이므로 원작의 픽셀 단위 모서리 통과 판정과 다릅니다.
 
 오디오 파일 검증은 `sh run.sh --check-audio`, 실제 로컬 장치 재생 점검은 `sh run.sh --audio-smoke`로 실행합니다. 현재 도구 환경에서는 오디오 출력 장치를 찾지 못했으므로 실청취는 미검증입니다. 오디오 장치가 없으면 로그와 “소리 없음” 상태를 표시하고 게임은 계속 실행됩니다. 음원은 JAR에 포함돼 오프라인 실행됩니다.
+
+## 네트워크 (11주차 기준, 진행 중)
+
+대기실(접속·방·채팅)과 경기 시작·입력·결과는 TCP 5555, 경기 상태 전송은 UDP 5556을 사용합니다. 방장이 대기실에서 "게임 시작"을 누르면 방 사람들끼리(빈 자리는 AI) 대전하고, 끝나면 대기실로 돌아옵니다. 조작은 방향키, Space(풍선), N(바늘)입니다.
+
+```sh
+sh test.sh                                              # 전체 컴파일 + 규칙 테스트
+java -cp build/classes arcade.server.GameServer         # TCP 대기실 서버
+java -cp build/classes arcade.client.ClientMain         # 접속 화면 -> 대기실
+java -cp build/classes arcade.server.UdpStateServer     # UDP 상태 전송 시험 서버 (20Hz)
+java -cp build/classes arcade.Spectate localhost        # UDP로 받은 상태를 경기 화면에 표시
+```
+
+| 파일 | 책임 |
+|---|---|
+| `net/Protocol.java`, `net/BadMessageException.java` | 메시지 이름, 필드 검사, 형식 오류용 체크 예외 |
+| `server/GameServer.java`, `ClientHandler.java`, `Room.java`, `Rooms.java` | 접속 수락, 클라이언트별 스레드, 방과 채팅 |
+| `server/Match.java`, `MatchUdp.java` | 방마다 경기 1판과 틱 스레드, 모든 방이 함께 쓰는 UDP 소켓과 token 확인 |
+| `MatchView.java` | 대전 화면: 받은 상태 그리기, 키 상태를 INPUT으로 전송 |
+| `server/UdpStateServer.java` | 경기 1개를 60Hz로 진행하며 STATE 데이터그램 전송 |
+| `StateCodec.java` | 경기 상태 ↔ 바이트 배열 |
+| `client/NetClient.java`, `LoginPanel.java`, `LobbyPanel.java` | 접속(3초 제한), 수신 스레드, 대기실 화면 |
+| `Spectate.java` | UDP 수신 스레드, 받은 상태를 `Main.Panel`에 그리기 |
+
+11주차 실험 코드(`src/test/java/arcade`):
+
+```sh
+java -cp build/classes arcade.ExpServerEx                            # 서버 예외 처리
+java -cp build/classes arcade.ExpUdp                                 # STATE 크기, UDP 손실·잘림·무응답
+java -Djava.awt.headless=true -cp build/classes arcade.ExpClientEx   # 접속 실패, 형식이 틀린 메시지
+java -Djava.awt.headless=true -cp build/classes arcade.ExpMatch    # 봇으로 대전을 끝까지 진행(약 4분), 지연·끊김·동시성
+java -Djava.awt.headless=true -cp build/classes arcade.ExpMirror     # 20Hz 수신 화면 오차, 서버 무응답 감지
+```

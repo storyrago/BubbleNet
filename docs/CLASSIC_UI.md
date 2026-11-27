@@ -3,7 +3,7 @@
 ## 자료
 
 - 넥슨 게시판 대기실 이미지: https://ca.nexon.com/Free/Content/118939?page=1&selectType=All — 파란 패널, 8칸 슬롯, 오른쪽 맵 선택, 하단 시작 버튼 배치를 참고했습니다.
-- 경기 프레임 PNG: https://github.com/NPpj/CrazyArcade/blob/master/GameClient/src/assets/game/GameBackGround.png — 다운로드한 1020×930 이미지 전체를 800×600에 맞춰 표시합니다. 비율 변환이 있으므로 원작 화면의 픽셀 단위 일치가 아닙니다.
+- 경기 프레임 PNG: `assets/sprites/match-frame.png`. `AssetGen.matchFrame()`이 800×600으로 직접 그린 자체 제작 틀입니다.
 - 걷기 참고: https://github.com/visolleon/bnb/blob/gh-pages/bnbRole.js — 6프레임, 60ms 간격.
 - 풍선 참고: https://github.com/visolleon/bnb/blob/gh-pages/bnbPaopao.js — 3프레임, 200ms 간격.
 - 아이템 참고: https://github.com/visolleon/bnb/blob/gh-pages/bnbBarrier.js — 3프레임, 400ms 간격과 100ms 단위 상하 움직임.
@@ -13,7 +13,7 @@
 ## 적용
 
 - 논리 해상도 800×600, 경기장 600×520, 타일 40×40. 창 확대 시 좌표와 마우스 입력을 같은 비율로 변환합니다.
-- 캐릭터는 기본 배율 1로 원본 도트를 표시합니다. 이동 중 60ms마다 다음 프레임, 정지 시 첫 프레임을 표시합니다.
+- 캐릭터는 기본 배율 1로 도트를 표시합니다. 이동 중 60ms마다 다음 프레임, 정지 시 첫 프레임을 표시합니다.
 - 풍선은 설치 후 경과 시간만 사용합니다. 기존에는 전역 시간에 설치 후 시간의 2배를 더하여 실제로 15fps로 재생되는 오류가 있었습니다. 현재는 5fps입니다.
 - 아이템은 2.5fps와 100ms 계단식 상하 이동을 사용합니다.
 - 경기 애니메이션 시간은 플레이 중에만 흐릅니다. 로비 애니메이션은 별도 시간을 사용합니다.

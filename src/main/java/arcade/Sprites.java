@@ -5,32 +5,31 @@ import java.awt.image.BufferedImage;
 import java.io.*;
 import javax.imageio.ImageIO;
 
-/** Pixel-preserving crops from downloaded sprite sheets. See assets/ATTRIBUTION.md. */
+/** Loads the sprite sheets drawn by AssetGen. See assets/ATTRIBUTION.md. */
 public final class Sprites {
     private Sprites() {}
+    private static final String[] NAMES={"packet","socket"};
     private static final BufferedImage[][][] WALK = new BufferedImage[2][4][6];
     private static final BufferedImage[][] DEATH = new BufferedImage[2][11];
-    private static final BufferedImage[] BUBBLE = strip("BigPopo",72,72,9);
-    private static final BufferedImage[] BALLOON = strip("Popo",44,41,3);
-    private static final BufferedImage[] GROUND = strip("TownGround",40,40,7);
-    private static final BufferedImage[] ITEM_BALLOON=strip("Gift1",42,45,3);
-    private static final BufferedImage[] ITEM_SPEED=strip("Gift2",42,45,3);
-    private static final BufferedImage[] ITEM_POWER=strip("Gift3",42,45,3);
-    // Inventory screenshot: crop the needle slot, retaining its original gray backing.
-    private static final BufferedImage ITEM_NEEDLE=load("ItemAtlas").getSubimage(171,150,26,25);
-    private static final BufferedImage CRATE=load("TownBox"), WALL=load("TownBlockRed");
+    private static final BufferedImage[] BUBBLE = strip("bubble",72,72,9);
+    private static final BufferedImage[] BALLOON = strip("balloon",44,41,3);
+    private static final BufferedImage[] GROUND = strip("ground",40,40,2);
+    private static final BufferedImage[] ITEM_BALLOON=strip("item-balloon",42,45,3);
+    private static final BufferedImage[] ITEM_SPEED=strip("item-speed",42,45,3);
+    private static final BufferedImage[] ITEM_POWER=strip("item-power",42,45,3);
+    private static final BufferedImage[] ITEM_NEEDLE=strip("item-needle",42,45,3);
+    private static final BufferedImage CRATE=load("crate"), WALL=load("wall");
     static {
         for(int type=0;type<2;type++){
-            BufferedImage sheet=load("Role"+(type+1));int w=type==0?48:56,h=type==0?64:67;
+            BufferedImage sheet=load(NAMES[type]);int w=type==0?48:56,h=type==0?64:67;
             if(sheet.getWidth()!=w*6||sheet.getHeight()!=h*4)throw new IllegalStateException("Unexpected character sheet dimensions");
-            // Source rows: up, down, left, right. Engine: down, left, right, up.
-            int[] rows={1,2,3,0};
-            for(int dir=0;dir<4;dir++)for(int frame=0;frame<6;frame++)WALK[type][dir][frame]=sheet.getSubimage(frame*w,rows[dir]*h,w,h);
-            DEATH[type]=strip("Role"+(type+1)+"Die",w,type==0?100:98,11);
+            // Sheet rows follow the engine's facing order: down, left, right, up.
+            for(int dir=0;dir<4;dir++)for(int frame=0;frame<6;frame++)WALK[type][dir][frame]=sheet.getSubimage(frame*w,dir*h,w,h);
+            DEATH[type]=strip(NAMES[type]+"-out",w,type==0?100:98,11);
         }
     }
     static BufferedImage load(String name){
-        String path="assets/original/"+name+".png";
+        String path="assets/sprites/"+name+".png";
         try(InputStream stream=Sprites.class.getResourceAsStream("/"+path)){
             BufferedImage img=stream!=null?ImageIO.read(stream):ImageIO.read(new File(path));
             if(img==null)throw new IOException("Invalid PNG");return img;
@@ -49,23 +48,23 @@ public final class Sprites {
             g.setColor(new Color(16,35,50,65));g.fillOval((int)(x-19*scale),(int)(y-4*scale),(int)(38*scale),(int)(10*scale));
             double bob=life==Game.Life.TRAPPED?Math.sin(time*4)*2:0;
             anchored(g,WALK[t][life==Game.Life.TRAPPED?0:facing][life==Game.Life.TRAPPED?0:Math.floorMod((int)walk,6)],x,y+bob,scale);
-            if(life==Game.Life.TRAPPED){g.setComposite(AlphaComposite.SrcOver.derive(.64f));anchored(g,BUBBLE[3],x,y+5+bob,scale*1.08);}
+            if(life==Game.Life.TRAPPED){g.setComposite(AlphaComposite.SrcOver.derive(.64f));anchored(g,BUBBLE[Math.floorMod((int)(time*8),9)],x,y+5+bob,scale*1.08);}
         }g.dispose();
     }
     public static void balloon(Graphics2D source,double x,double y,double size,double time){Graphics2D g=pixel(source);anchored(g,BALLOON[Math.floorMod((int)(time*5),3)],x,y+size*.43,size/44);g.dispose();}
     public static void tile(Graphics2D source,int x,int y,int size,int kind,int variant){
-        Graphics2D g=pixel(source);g.drawImage(GROUND[0],x,y,size,size,null);
+        Graphics2D g=pixel(source);g.drawImage(GROUND[variant&1],x,y,size,size,null);
         if(kind!=0){BufferedImage frame=kind==1?WALL:CRATE;anchored(g,frame,x+size/2.0,y+size,size/40.0);}g.dispose();
     }
     static BufferedImage itemFrame(Game.Item item,int frame){
         int index=Math.floorMod(frame,3);
-        return switch(item){case BALLOON->ITEM_BALLOON[index];case POWER->ITEM_POWER[index];case SPEED->ITEM_SPEED[index];case NEEDLE->ITEM_NEEDLE;};
+        return switch(item){case BALLOON->ITEM_BALLOON[index];case POWER->ITEM_POWER[index];case SPEED->ITEM_SPEED[index];case NEEDLE->ITEM_NEEDLE[index];};
     }
     public static void item(Graphics2D source,int x,int y,Game.Item item,double time){
         Graphics2D g=pixel(source);int phase=Math.floorMod((int)Math.floor(time/.1),8),bob=(phase<=4?phase:8-phase)-2;
         g.setColor(new Color(17,43,63,65));g.fillOval(x-12,y+12,24,7);
         BufferedImage frame=itemFrame(item,(int)Math.floor(time/.4));
-        anchored(g,frame,x,y+18+bob,item==Game.Item.NEEDLE?1.2:1);g.dispose();
+        anchored(g,frame,x,y+18+bob,1);g.dispose();
     }
     public static void exportItems(File directory)throws IOException{
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create "+directory);
@@ -78,14 +77,14 @@ public final class Sprites {
             for(int f=0;f<3;f++){
                 BufferedImage frame=itemFrame(item,f);
                 ImageIO.write(frame,"png",new File(directory,item.name().toLowerCase(java.util.Locale.ROOT)+"-"+f+".png"));
-                anchored(g,frame,80+col*160,113+f*85,item==Game.Item.NEEDLE?2:1.5);
+                anchored(g,frame,80+col*160,113+f*85,1.5);
             }
         }
         g.dispose();ImageIO.write(preview,"png",new File(directory,"items-preview.png"));
     }
     public static void export(File directory)throws IOException{
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Cannot create "+directory);
-        String[] names={"bazzi","lodumani"},directions={"down","left","right","up"};
+        String[] names=NAMES,directions={"down","left","right","up"};
         for(int t=0;t<2;t++)for(int d=0;d<4;d++)for(int f=0;f<6;f++)ImageIO.write(WALK[t][d][f],"png",new File(directory,names[t]+"-"+directions[d]+"-"+f+".png"));
         BufferedImage contact=new BufferedImage(6*96,8*96,BufferedImage.TYPE_INT_ARGB);Graphics2D g=contact.createGraphics();
         for(int t=0;t<2;t++)for(int d=0;d<4;d++)for(int f=0;f<6;f++)character(g,f*96+48,(t*4+d)*96+90,1.2,t,d,f,Game.Life.ACTIVE,0);

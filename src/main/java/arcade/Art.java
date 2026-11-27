@@ -3,12 +3,12 @@ package arcade;
 import java.awt.*;
 import java.awt.geom.*;
 
-/** UI artwork plus downloaded in-game sprite rendering. */
+/** UI artwork plus in-game sprite rendering. */
 public final class Art {
     private Art() {}
     public static final Color INK=new Color(24,53,91), WHITE=new Color(248,253,255);
     public static final Color[] COLORS={new Color(39,163,244),new Color(255,103,114),new Color(104,200,121),new Color(177,130,241)};
-    public static final String[] NAMES={"배찌", "로두마니"};
+    public static final String[] NAMES={"패킷", "소켓"};
     public static void quality(Graphics2D g){g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);}
     public static void round(Graphics2D g,int x,int y,int w,int h,int r,Color c){g.setColor(c);g.fillRoundRect(x,y,w,h,r,r);}
     public static void text(Graphics2D g,String s,int x,int y,int size,Color c){g.setFont(new Font("Dialog",Font.BOLD,size));g.setColor(c);g.drawString(s,x,y);}
