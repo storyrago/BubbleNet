@@ -1,5 +1,6 @@
 package arcade;
 
+import arcade.core.Game;
 import java.util.*;
 import java.awt.event.*;
 
@@ -7,6 +8,7 @@ import java.awt.event.*;
 public final class GameTest {
     static int assertions;
     static void check(boolean ok,String message){assertions++;if(!ok)throw new AssertionError(message);}
+    static Game versus(Game.Mode mode,String... names){Game g=new Game(42,mode,Game.Theme.VILLAGE,names);for(int[] r:g.tiles)Arrays.fill(r,0);g.state=Game.State.PLAYING;for(Game.Player p:g.players)p.decision=999;return g;}
     static Game empty(Game.Mode mode){Game g=new Game(42,mode,Game.Theme.VILLAGE,0);for(int[] r:g.tiles)Arrays.fill(r,0);g.state=Game.State.PLAYING;for(Game.Player p:g.players)p.decision=999;return g;}
     static void advance(Game g,double seconds){for(int i=0;i<(int)Math.ceil(seconds*60);i++)g.update(1.0/60);}
     static boolean cell(List<int[]> cells,int x,int y){return cells.stream().anyMatch(c->c[0]==x&&c[1]==y);}
@@ -29,6 +31,15 @@ public final class GameTest {
         g=empty(Game.Mode.SOLO);for(int i=1;i<4;i++)g.players.get(i).life=Game.Life.OUT;g.update(.01);check(g.state==Game.State.FINISHED&&g.result.equals("YOU WIN!"),"winner");
         g=empty(Game.Mode.SOLO);g.remaining=.01;g.update(.02);check(g.result.equals("DRAW"),"time draw");
         g=empty(Game.Mode.TEAM);g.players.get(2).life=g.players.get(3).life=Game.Life.OUT;g.update(.01);check(g.result.equals("YOU WIN!"),"team win");
+        // 네트워크 대전 규칙: 팀 구성, 팀 승리, 사람이 모두 탈락하면 조기 종료
+        g=versus(Game.Mode.TEAM,"a","b",null,null);check(g.mode==Game.Mode.TEAM&&g.players.get(1).team==0&&g.players.get(2).team==1&&g.players.get(3).team==1,"versus team seats");
+        g.players.get(2).life=g.players.get(3).life=Game.Life.OUT;g.update(.01);check(g.state==Game.State.FINISHED&&g.winner==0&&g.result.equals("TEAM 1 WIN!"),"versus team win");
+        g=versus(Game.Mode.TEAM,"a","b",null,null);p=g.players.get(0);g.trap(p);g.players.get(1).x=0;g.players.get(1).y=0;g.update(.01);check(p.life==Game.Life.ACTIVE,"versus teammate rescues");
+        g=versus(Game.Mode.SOLO,"a","b",null,null);check(g.players.get(1).team==1,"versus free seats");
+        g.players.get(0).life=Game.Life.OUT;g.update(.01);check(g.state==Game.State.PLAYING&&g.humanLeft(),"one human left keeps playing");
+        g.players.get(1).life=Game.Life.OUT;g.update(.01);check(g.state==Game.State.FINISHED&&g.winner==-1&&g.result.equals("GAME OVER")&&g.remaining>179,"all humans out ends early");
+        g=versus(Game.Mode.SOLO,"a",null,null,null);g.players.get(0).life=g.players.get(1).life=g.players.get(2).life=Game.Life.OUT;g.update(.01);check(g.winner==3&&g.result.equals("CPU 3 WIN!"),"last AI wins");
+        g=versus(Game.Mode.SOLO,"a","b",null,null);g.remaining=.01;g.update(.02);check(g.winner==-1&&g.result.equals("DRAW"),"versus time draw");
         // Seeded simulations exercise AI and invariants across all map themes and modes.
         int complete=0;
         for(int seed=0;seed<12;seed++){

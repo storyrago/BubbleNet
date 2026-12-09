@@ -1,5 +1,6 @@
 package arcade;
 
+import arcade.core.Game;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -46,7 +47,7 @@ public final class Main {
             }catch(IOException e){throw new UncheckedIOException(e);}});return;
         }
         SwingUtilities.invokeLater(()->{
-            JFrame frame=new JFrame("Bubble Arcade · Swing Edition");Panel panel=new Panel(true);
+            JFrame frame=new JFrame("BubbleNet");Panel panel=new Panel(true);
             frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);frame.setContentPane(panel);frame.pack();frame.setMinimumSize(new Dimension(800,600));frame.setLocationRelativeTo(null);
             frame.addWindowFocusListener(new WindowAdapter(){@Override public void windowLostFocus(WindowEvent e){panel.keys.clear();if(panel.game!=null&&panel.game.state==Game.State.PLAYING)panel.game.pause();}});
             frame.addWindowListener(new WindowAdapter(){@Override public void windowClosing(WindowEvent e){panel.sound.close();}});
@@ -160,7 +161,7 @@ public final class Main {
             Art.text(g,"1P  방향키 / SPACE 물풍선 / N 바늘",30,481,13,new Color(185,241,255));
             Art.text(g,"2P  WASD / F 물풍선 / G 바늘",30,508,13,new Color(185,241,255));
             button(g,584,486,200,52,"게임 시작  ENTER",true,this::start);
-            Art.text(g,"BUBBLE ARCADE   ·   JAVA SWING",20,578,12,new Color(158,226,255));
+            Art.text(g,"BUBBLENET   ·   JAVA SWING",20,578,12,new Color(158,226,255));
             Art.text(g,"ESC 일시정지  /  H 도움말  /  M 소리",475,578,12,Color.WHITE);
         }
         void arena(Graphics2D g){
@@ -177,13 +178,19 @@ public final class Main {
                 for(Game.Player p:game.players)if((int)Math.round(p.renderY())==y){
                     double px=BX+p.renderX()*T+20,py=BY+p.renderY()*T+38;
                     if(p.invulnerable<=0||((int)(matchClock*12)%2==0))Art.character(board,px,py,1,p.character,p.facing,p.moving()?p.walk:0,p.life,matchClock);
-                    if(p.life!=Game.Life.OUT){String tag=label(p);int tw=Math.max(32,tag.length()*9+8);Art.round(board,(int)px-tw/2,(int)py+2,tw,12,6,p.id==me?new Color(236,155,32):p.team==0?new Color(29,126,232):Art.COLORS[p.character].darker());Art.center(board,tag,(int)px,(int)py+11,8,Color.WHITE);}
                     if(p.life==Game.Life.TRAPPED){Art.round(board,(int)px-19,(int)py-60,38,5,4,new Color(22,88,144));Art.round(board,(int)px-19,(int)py-60,(int)(38*p.trapped/Game.TRAP),5,4,new Color(255,205,92));}
                 }
             }
+            // 이름표는 모든 줄을 그린 뒤에 머리 위에 그린다. 발밑에 두면 맨 아랫줄에서 경기판 밖으로 나가고, 줄 단위로 그리면 다음 줄의 상자에 가려진다
+            for(Game.Player p:game.players)if(p.life!=Game.Life.OUT){
+                int px=(int)(BX+p.renderX()*T+20),py=(int)(BY+p.renderY()*T+38),top=py-(p.life==Game.Life.TRAPPED?78:70);
+                if(top<1)top=p.life==Game.Life.TRAPPED?py+2:1; // 맨 윗줄: 위로 올릴 자리가 없다. 갇혀 있으면 게이지와 겹치므로 발밑에 둔다
+                String tag=label(p);int tw=Math.max(32,tag.length()*9+8);
+                Art.round(board,px-tw/2,top,tw,12,6,tagColor(p));Art.center(board,tag,px,top+9,8,Color.WHITE);
+            }
             for(Game.Particle p:game.particles){board.setColor(p.wood?new Color(242,183,100):new Color(216,252,255));board.fillOval((int)(BX+p.x*T),(int)(BY+p.y*T),p.wood?6:4,p.wood?6:9);}board.dispose();
             sidebar(g);
-            Art.text(g,"1P 방향키 · SPACE 풍선 · N 바늘",20,578,11,Color.WHITE);
+            Art.text(g,(remote?"":"1P ")+"방향키 · SPACE 풍선 · N 바늘",20,578,11,Color.WHITE);
             if(!remote)Art.text(g,mode==Game.Mode.SOLO?"ESC 일시정지 / H 도움말":"2P WASD · F 풍선 · G 바늘",335,578,11,new Color(174,235,255));
             if(game.state==Game.State.READY){veil(g);Art.center(g,"READY?",320,240,40,Color.WHITE);Art.center(g,""+Math.max(1,(int)Math.ceil(game.countdown)),320,330,80,new Color(255,220,100));}
             if(game.state==Game.State.PAUSED&&!help)pauseOverlay(g);
@@ -193,6 +200,11 @@ public final class Main {
         String label(Game.Player p){
             if(me<0)return p.id==0?"1P":p.id==1&&mode!=Game.Mode.SOLO?"2P":"AI";
             return p.id==me?"나":p.bot?"AI":p.name.length()>5?p.name.substring(0,5):p.name;
+        }
+        /** 이름표 색. 대전에서는 나(주황), 같은 팀(파랑), 상대(빨강)로 구분한다. */
+        Color tagColor(Game.Player p){
+            if(me<0)return p.team==0?new Color(29,126,232):Art.COLORS[p.character].darker();
+            return p.id==me?new Color(236,155,32):p.team==game.players.get(me).team?new Color(29,126,232):new Color(196,62,62);
         }
         String themeName(){return switch(theme){case VILLAGE->"빌리지";case FOREST->"포레스트";case CANDY->"캔디";};}
         void sidebar(Graphics2D g){

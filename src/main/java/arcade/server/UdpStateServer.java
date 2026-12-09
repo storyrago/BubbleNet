@@ -1,7 +1,7 @@
 package arcade.server;
 
-import arcade.Game;
-import arcade.StateCodec;
+import arcade.core.Game;
+import arcade.core.StateCodec;
 import arcade.net.Protocol;
 import java.io.IOException;
 import java.net.DatagramPacket;

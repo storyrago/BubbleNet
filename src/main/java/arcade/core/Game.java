@@ -1,4 +1,4 @@
-package arcade;
+package arcade.core;
 
 import java.util.*;
 
@@ -27,7 +27,7 @@ public final class Game {
     public State state = State.READY;
     public double remaining = ROUND, countdown = 3, elapsed;
     public String result = "";
-    public int winner = -1;   // 끝났을 때 이긴 팀 번호, 무승부 -1. 네트워크 대전은 팀 = 자리 번호라서 곧 승자 자리
+    public int winner = -1;   // 끝났을 때 이긴 팀 번호, 승자가 없으면 -1. 개인전은 팀 = 자리 번호라서 곧 승자 자리
     private boolean versus;   // 네트워크 대전이면 결과 문자열에 YOU/CPU 대신 승자 닉네임을 쓴다
     public int explosionSerial, pickupSerial;
 
@@ -52,7 +52,7 @@ public final class Game {
     public static final class Bomb {
         public final int x,y,owner,power;
         public double fuse=FUSE;
-        Bomb(int x,int y,int owner,int power) {this.x=x;this.y=y;this.owner=owner;this.power=power;}
+        public Bomb(int x,int y,int owner,int power) {this.x=x;this.y=y;this.owner=owner;this.power=power;}
     }
     public static final class Blast {
         public final int x,y;
@@ -82,17 +82,22 @@ public final class Game {
         }
         log("물풍선을 놓고, 길을 열어보세요!");
     }
-    /** 네트워크 대전용. names[i]가 null이나 빈 문자열이면 AI, 아니면 그 닉네임의 사람. 모두 개인전(팀 = 자리 번호). */
-    public Game(long seed, Theme theme, String[] names) {
-        this(seed, Mode.SOLO, theme, 0);
+    /** 네트워크 대전용 개인전. names[i]가 null이나 빈 문자열이면 AI, 아니면 그 닉네임의 사람. */
+    public Game(long seed, Theme theme, String[] names) { this(seed, Mode.SOLO, theme, names); }
+    /** 네트워크 대전용. mode가 TEAM이면 자리 0,1이 0팀, 자리 2,3이 1팀. 그 밖에는 개인전(팀 = 자리 번호). */
+    public Game(long seed, Mode mode, Theme theme, String[] names) {
+        this(seed, mode==Mode.TEAM?Mode.TEAM:Mode.SOLO, theme, 0);
         int[][] spawns={{0,0},{14,12},{14,0},{0,12}};
         players.clear();
         for(int i=0;i<4;i++) {
             boolean bot = i>=names.length || names[i]==null || names[i].isEmpty();
-            players.add(new Player(i,i,bot,Math.floorMod(i,2),spawns[i][0],spawns[i][1],bot?"CPU "+i:names[i]));
+            int team=this.mode==Mode.TEAM?(i<2?0:1):i;
+            players.add(new Player(i,team,bot,Math.floorMod(i,2),spawns[i][0],spawns[i][1],bot?"CPU "+i:names[i]));
         }
         versus=true;
     }
+    /** 탈락하지 않은 사람(AI가 아닌 플레이어)이 한 명이라도 있는가. */
+    public boolean humanLeft(){for(Player p:players)if(!p.bot&&p.life!=Life.OUT)return true;return false;}
     public boolean inside(int x,int y){return x>=0&&y>=0&&x<COLS&&y<ROWS;}
     public Bomb bombAt(int x,int y){for(Bomb b:bombs)if(b.x==x&&b.y==y)return b;return null;}
     public boolean walkable(int x,int y){return inside(x,y)&&tiles[y][x]==0&&bombAt(x,y)==null;}
@@ -129,10 +134,14 @@ public final class Game {
         }
         for(Player p:players)if(p.bot&&p.decision<=0){p.decision=.10;think(p);}
         Set<Integer> teams=new HashSet<>();for(Player p:players)if(p.life!=Life.OUT)teams.add(p.team);
-        if(teams.size()<=1||remaining<=0){
+        // 네트워크 대전에서는 사람이 모두 탈락하면 AI끼리 남은 시간을 채우지 않고 바로 끝낸다
+        if(teams.size()<=1||remaining<=0||(versus&&!humanLeft())){
             state=State.FINISHED;
             if(teams.size()==1)winner=teams.iterator().next();
-            if(versus){result=winner<0?"DRAW":players.get(winner).name+" WIN!";cue(winner<0?Cue.DRAW:Cue.WIN);return;}
+            if(versus){
+                result=winner<0?(humanLeft()?"DRAW":"GAME OVER"):mode==Mode.TEAM?"TEAM "+(winner+1)+" WIN!":players.get(winner).name+" WIN!";
+                cue(winner<0?Cue.DRAW:Cue.WIN);return;
+            }
             if(teams.size()!=1)result="DRAW";
             else if(teams.contains(players.get(0).team))result="YOU WIN!";
             else if(mode!=Mode.SOLO&&teams.contains(players.get(1).team))result="PLAYER 2 WINS!";
@@ -157,10 +166,10 @@ public final class Game {
         p.needles--;release(p);log(p.name+" 바늘 탈출!");return true;
     }
     void release(Player p){p.life=Life.ACTIVE;p.trapped=0;p.invulnerable=1.2;cue(Cue.RESCUE);}
-    void trap(Player p){p.life=Life.TRAPPED;p.trapped=TRAP;p.motion=0;cue(Cue.TRAP);log(p.name+" 물방울! 바늘로 탈출하세요");}
+    public void trap(Player p){p.life=Life.TRAPPED;p.trapped=TRAP;p.motion=0;cue(Cue.TRAP);log(p.name+" 물방울! 바늘로 탈출하세요");}
     void eliminate(Player p){p.life=Life.OUT;burst(p.x,p.y,false);cue(Cue.DIE);log(p.name+" OUT");}
     boolean onBlast(int x,int y){return blasts.stream().anyMatch(b->b.x==x&&b.y==y);}
-    void collect(Player p){
+    public void collect(Player p){
         Item item=items[p.y][p.x];if(item==null||onBlast(p.x,p.y))return;
         items[p.y][p.x]=null;pickupSerial++;cue(Cue.PICKUP);
         switch(item){case BALLOON->p.capacity=Math.min(6,p.capacity+1);case POWER->p.power=Math.min(7,p.power+1);
@@ -174,7 +183,7 @@ public final class Game {
             cells.add(new int[]{xx,yy});if(tiles[yy][xx]==2||bombAt(xx,yy)!=null)break;
         }return cells;
     }
-    void explode(Bomb bomb){
+    public void explode(Bomb bomb){
         List<int[]> cells=footprint(bomb.x,bomb.y,bomb.power);bombs.remove(bomb);explosionSerial++;cue(Cue.EXPLODE);
         for(int[] c:cells){int x=c[0],y=c[1];blasts.add(new Blast(x,y));items[y][x]=null;
             if(tiles[y][x]==2){tiles[y][x]=0;burst(x,y,true);if(random.nextDouble()<.65)items[y][x]=Item.values()[random.nextInt(4)];}
@@ -184,7 +193,7 @@ public final class Game {
     void burst(int x,int y,boolean wood){for(int i=0;i<10;i++)particles.add(new Particle(x+.5,y+.5,(random.nextDouble()-.5)*5,-random.nextDouble()*4,wood));}
 
     /** Earliest blast times, including propagated chain-reaction fuses. */
-    double[][] danger(){
+    public double[][] danger(){
         double[][] danger=new double[ROWS][COLS];for(double[] r:danger)Arrays.fill(r,Double.POSITIVE_INFINITY);
         Map<Bomb,Double> times=new IdentityHashMap<>();for(Bomb b:bombs)times.put(b,b.fuse);
         for(int pass=0;pass<bombs.size();pass++)for(Bomb b:bombs)for(int[] c:footprint(b.x,b.y,b.power)){
@@ -193,7 +202,7 @@ public final class Game {
         for(Bomb b:bombs)for(int[] c:footprint(b.x,b.y,b.power))danger[c[1]][c[0]]=Math.min(danger[c[1]][c[0]],times.get(b));
         for(Blast b:blasts)danger[b.y][b.x]=0;return danger;
     }
-    void think(Player p){
+    public void think(Player p){
         if(p.life==Life.TRAPPED){if(p.trapped<TRAP-1)needle(p);return;}
         if(p.life!=Life.ACTIVE||p.moving())return;
         double[][] danger=danger();

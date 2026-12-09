@@ -1,7 +1,7 @@
 package arcade.server;
 
-import arcade.Game;
-import arcade.StateCodec;
+import arcade.core.Game;
+import arcade.core.StateCodec;
 import arcade.net.Protocol;
 import java.net.SocketAddress;
 import java.util.List;
@@ -11,16 +11,18 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import java.util.concurrent.locks.LockSupport;
 
 /**
  * 방 하나의 경기 1판. 틱 스레드 1개가 60Hz로 Game을 진행하고 3틱마다 STATE를 UDP로 보낸다.
+ * 틱이 밀려 따라잡는 동안에는 STATE를 보내지 않고, 따라잡은 뒤 최신 상태 한 장만 보낸다.
  * Game 객체는 틱 스레드만 접근한다(만드는 것은 START를 처리한 스레드지만 Thread.start() 전에 끝난다).
  * 다른 스레드는 아래 원자적 배열과 큐에만 쓴다: ClientHandler는 키 상태와 퇴장, UDP 수신 스레드는 주소.
  */
 public class Match implements Runnable {
     static final long STALE_NANOS = 3_000_000_000L;      // 3초 동안 HELLO가 없으면 그 주소로는 그만 보낸다
     static final int SEND_EVERY = 3;                      // 60Hz / 3 = 초당 20회
+    static final long TICK_NANOS = 16_666_667L;           // 60Hz
+    static final long MAX_LAG_NANOS = 250_000_000L;       // 이보다 더 밀리면 따라잡지 않고 기준 시각을 옮긴다
 
     final Room room;
     private final MatchUdp udp;
@@ -36,7 +38,7 @@ public class Match implements Runnable {
     private int humans;                                                      // 틱 스레드만 사용
 
     /** Room의 잠금 안에서 호출된다. members 순서가 곧 자리 번호. */
-    Match(Room room, List<ClientHandler> members, MatchUdp udp) {
+    Match(Room room, List<ClientHandler> members, MatchUdp udp, Game.Theme theme, Game.Mode mode) {
         this.room = room; this.udp = udp;
         seed = ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE);
         for (int i = 0; i < members.size(); i++) {
@@ -45,7 +47,7 @@ public class Match implements Runnable {
             tokens[i] = udp.register(this, i);
         }
         humans = members.size();
-        game = new Game(seed, Game.Theme.VILLAGE, names);
+        game = new Game(seed, mode, theme, names);
     }
 
     /** 자리마다 다른 START 줄(slot, token)을 보내고 틱 스레드를 시작한다. */
@@ -55,9 +57,9 @@ public class Match implements Runnable {
         for (int i = 0; i < 4; i++) {
             ClientHandler c = seats.get(i);
             if (c != null) c.send(Protocol.join(Protocol.START, String.valueOf(seed), game.theme.name(),
-                    String.valueOf(udp.port()), String.valueOf(i), tokens[i], list.toString()));
+                    String.valueOf(udp.port()), String.valueOf(i), tokens[i], list.toString(), modeName()));
         }
-        System.out.println("[MATCH] 방 " + room.id + " 경기 시작 seed=" + seed + " 자리=" + list);
+        System.out.println("[MATCH] 방 " + room.id + " 경기 시작 seed=" + seed + " 맵=" + game.theme + " 모드=" + modeName() + " 자리=" + list);
         Thread t = new Thread(this, "match-" + room.id);
         t.setDaemon(true); t.start();
     }
@@ -94,14 +96,15 @@ public class Match implements Runnable {
     // ---- 틱 스레드 ----
 
     @Override public void run() {
-        long next = System.nanoTime();
+        Pacer pacer = new Pacer(TICK_NANOS, MAX_LAG_NANOS);
         int seq = 0;
+        boolean behind = false, due = false;                 // behind: 이번 틱이 늦게 시작됨, due: 보낼 차례가 지났는데 아직 안 보냄
         String result = null;
         for (int tick = 1; ; tick++) {
             for (Integer slot; (slot = dropped.poll()) != null; ) {         // 나간 사람 탈락 처리
                 game.forfeit(game.players.get(slot));
                 addresses.set(slot, null); udp.unregister(tokens[slot]); humans--;
-                System.out.println("[MATCH] 방 " + room.id + " 자리 " + slot + " 연결 끊김 -> 탈락, 남은 사람 " + humans + "명");
+                System.out.println("[MATCH] 방 " + room.id + " 자리 " + slot + " 퇴장 -> 탈락, 남은 사람 " + humans + "명");
             }
             if (humans == 0) break;                                         // 결과를 받을 사람이 없다
             if (game.state == Game.State.PLAYING)
@@ -112,13 +115,13 @@ public class Match implements Runnable {
                 result = Protocol.join(Protocol.RESULT, String.valueOf(game.winner), message());
                 break;
             }
-            if (tick % SEND_EVERY == 0) broadcast(StateCodec.encode(game, ++seq));
-            next += 16_666_667L;
-            long wait = next - System.nanoTime();
-            if (wait > 0) LockSupport.parkNanos(wait);
+            if (tick % SEND_EVERY == 0) due = true;
+            if (due && !behind) { broadcast(StateCodec.encode(game, ++seq)); due = false; }   // 밀린 틱에서는 보내지 않는다
+            behind = pacer.await();
         }
         for (String token : tokens) udp.unregister(token);
-        System.out.println("[MATCH] 방 " + room.id + " 경기 종료 " + (result != null ? result : "(남은 사람 없음)") + " STATE " + seq + "개");
+        System.out.println("[MATCH] 방 " + room.id + " 경기 종료 " + (result != null ? result : "(남은 사람 없음)") + " STATE " + seq + "개"
+                + ", 따라잡은 틱 " + pacer.catchUps + ", 기준 시각 재설정 " + pacer.resets + "회");
         room.finish(this, result);
     }
 
@@ -130,8 +133,15 @@ public class Match implements Runnable {
         if (dir >= 0) game.move(p, dir);
     }
 
+    private String modeName() { return game.mode == Game.Mode.TEAM ? Protocol.TEAM : Protocol.FREE; }
+
     private String message() {
-        if (game.winner < 0) return "무승부";
+        if (game.winner < 0) return game.humanLeft() ? "무승부" : "참가자 전원 탈락";
+        if (game.mode == Game.Mode.TEAM) {
+            StringBuilder sb = new StringBuilder();
+            for (Game.Player p : game.players) if (p.team == game.winner) sb.append(sb.length() > 0 ? ", " : "").append(p.bot ? "AI" : p.name);
+            return (game.winner + 1) + "팀 승리! (" + sb + ")";
+        }
         Game.Player w = game.players.get(game.winner);
         return (w.bot ? "AI(" + w.name + ")" : w.name) + " 승리!";
     }

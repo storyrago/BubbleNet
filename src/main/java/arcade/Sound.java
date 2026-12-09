@@ -1,5 +1,6 @@
 package arcade;
 
+import arcade.core.Game;
 import javax.sound.sampled.*;
 import java.io.*;
 import java.util.*;

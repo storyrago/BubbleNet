@@ -1,5 +1,7 @@
 package arcade;
 
+import arcade.core.Game;
+import arcade.core.StateCodec;
 import arcade.net.BadMessageException;
 import java.io.IOException;
 import java.net.*;

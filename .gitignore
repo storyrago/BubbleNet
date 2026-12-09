@@ -2,3 +2,6 @@ build/
 *.class
 .DS_Store
 bin/
+# 주간보고서와 제출용 zip은 로컬에만 둔다
+docs/*주차_주간보고서_*.docx
+docs/*주차_프로젝트폴더_*.zip
