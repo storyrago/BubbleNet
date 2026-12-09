@@ -1,4 +1,4 @@
-package arcade;
+package arcade.core;
 
 import arcade.net.BadMessageException;
 import java.io.*;

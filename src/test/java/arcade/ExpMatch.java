@@ -1,5 +1,7 @@
 package arcade;
 
+import arcade.core.Game;
+import arcade.core.StateCodec;
 import arcade.server.GameServer;
 import java.io.*;
 import java.net.*;
@@ -235,8 +237,8 @@ public class ExpMatch {
         o.p("  alpha 받은 줄: %s", a.startLine);
         o.p("  beta  받은 줄: %s", b.startLine);
         String[] fa = f(a.startLine), fb = f(b.startLine);
-        boolean seven = fa.length == 7 && fb.length == 7;
-        o.p("  필드 수 7개: %s", seven ? "예" : "아니오 (" + fa.length + ", " + fb.length + ")");
+        boolean seven = fa.length == 8 && fb.length == 8;
+        o.p("  필드 수 8개: %s", seven ? "예" : "아니오 (" + fa.length + ", " + fb.length + ")");
         if (!seven) { a.close(); b.close(); return; }
         String[] na = fa[6].split(",", -1), nb = fb[6].split(",", -1);
         o.p("  seed/theme/udpPort 같음: %s, slot 서로 다름: %s (%s, %s), token 서로 다름: %s, 닉 목록 같음: %s",

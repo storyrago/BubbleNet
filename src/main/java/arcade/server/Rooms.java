@@ -1,5 +1,6 @@
 package arcade.server;
 
+import arcade.core.Game;
 import arcade.net.Protocol;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +39,8 @@ public class Rooms {
     }
 
     /** 경기 시작도 Rooms의 잠금 안에서 한다. 그래서 join의 playing() 검사와 실제 입장 사이에 경기가 시작되지 않는다. */
-    synchronized void start(ClientHandler c) {
-        String error = c.room == null ? "START: 먼저 방에 입장하세요" : c.room.start(c, udp);
+    synchronized void start(ClientHandler c, Game.Theme theme, Game.Mode mode) {
+        String error = c.room == null ? "START: 먼저 방에 입장하세요" : c.room.start(c, udp, theme, mode);
         if (error != null) c.send(Protocol.join(Protocol.ERR, error));
     }
 

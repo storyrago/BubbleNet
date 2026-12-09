@@ -1,5 +1,6 @@
 package arcade.server;
 
+import arcade.core.Game;
 import arcade.net.BadMessageException;
 import arcade.net.Protocol;
 import java.io.*;
@@ -61,10 +62,24 @@ public class ClientHandler extends Thread {
                 if (room != null) room.broadcast(Protocol.join(Protocol.CHAT, nickname, f[1]));
                 else send(Protocol.join(Protocol.SYS, "먼저 방에 입장하세요"));
                 break;
-            case Protocol.START: rooms.start(this); break;
+            case Protocol.START: start(f); break;
             case Protocol.INPUT: input(f); break;
             default: throw new BadMessageException("알 수 없는 메시지 종류: \"" + f[0] + "\"");
         }
+    }
+
+    /** START 또는 START|theme|mode. 맵과 모드 이름을 먼저 검사하고, 방장인지와 경기 중인지는 Rooms와 Room이 검사한다. */
+    private void start(String[] f) throws BadMessageException {
+        Game.Theme theme = Game.Theme.VILLAGE;
+        Game.Mode mode = Game.Mode.SOLO;
+        if (f.length != 1) {
+            if (f.length != 3) throw new BadMessageException("START: 필드는 1개 또는 3개여야 하는데 " + f.length + "개를 받음");
+            try { theme = Game.Theme.valueOf(f[1]); }      // 언체크 예외를 체크 예외로 바꿔 던진다
+            catch (IllegalArgumentException e) { throw new BadMessageException("START: 알 수 없는 맵 \"" + f[1] + "\""); }
+            if (f[2].equals(Protocol.TEAM)) mode = Game.Mode.TEAM;
+            else if (!f[2].equals(Protocol.FREE)) throw new BadMessageException("START: mode는 FREE 또는 TEAM (\"" + f[2] + "\")");
+        }
+        rooms.start(this, theme, mode);
     }
 
     /** INPUT|dir|bomb|needle. 형식은 경기 중이 아니어도 검사하고, 경기 중이 아니면 내용은 버린다. */

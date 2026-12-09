@@ -3,7 +3,7 @@ package arcade.net;
 /** 한 줄 = 메시지 하나. 첫 필드는 종류, 나머지는 '|'로 구분한 인자. */
 public final class Protocol {
     public static final int PORT = 5555;                    // TCP: 접속, 방, 채팅
-    public static final int UDP_PORT = 5556;                // UDP: 경기 상태(STATE) 실험용
+    public static final int UDP_PORT = 5556;                // UDP: 경기 상태(STATE)
     public static final String SEP = "|";
 
     public static final String JOIN = "JOIN";               // JOIN|닉네임
@@ -11,27 +11,32 @@ public final class Protocol {
     public static final String ROOM_JOIN = "ROOM_JOIN";     // ROOM_JOIN|방번호
     public static final String ROOM_LEAVE = "ROOM_LEAVE";   // ROOM_LEAVE
     public static final String ROOM_LIST = "ROOM_LIST";     // ROOM_LIST|번호,이름,인원;...
-    public static final String ROOM_STATE = "ROOM_STATE";   // ROOM_STATE|방번호|닉1,닉2,...
+    public static final String ROOM_STATE = "ROOM_STATE";   // ROOM_STATE|방번호|닉1,닉2,...|host
+                                                            // 첫 번째 닉이 방장. host는 받는 사람이 방장이면 1, 아니면 0
     public static final String CHAT = "CHAT";               // CHAT|내용 / CHAT|닉네임|내용
     public static final String SYS = "SYS";                 // SYS|안내문
     public static final String ERR = "ERR";                 // ERR|형식이 틀린 이유 (연결은 유지)
 
-    // ---- 경기 (12주차). TCP로 보내는 것: START, INPUT, RESULT / UDP로 보내는 것: HELLO, STATE ----
-    // START                              클라이언트 -> 서버. 방장만 가능. 방 인원 1~4명, 빈 자리는 AI
-    // START|seed|theme|udpPort|slot|token|닉0,닉1,닉2,닉3
+    // ---- 경기. TCP로 보내는 것: START, INPUT, RESULT / UDP로 보내는 것: HELLO, STATE ----
+    // START 또는 START|theme|mode        클라이언트 -> 서버. 방장만 가능. 방 인원 1~4명, 빈 자리는 AI
+    //                                    theme은 Game.Theme 이름, mode는 FREE(개인전) 또는 TEAM(자리 0,1 대 자리 2,3)
+    //                                    인자가 없으면 VILLAGE, FREE
+    // START|seed|theme|udpPort|slot|token|닉0,닉1,닉2,닉3|mode
     //                                    서버 -> 방 전원. slot은 받는 사람의 자리(0~3), AI 자리의 닉은 빈 문자열
-    //                                    theme은 Game.Theme 이름(VILLAGE 등), token은 UDP 등록용 문자열
+    //                                    token은 UDP 등록용 문자열
     public static final String START = "START";
     // INPUT|dir|bomb|needle              클라이언트 -> 서버. 눌린 키 상태가 바뀔 때만 보낸다
     //                                    dir: -1(없음) 0(아래) 1(왼쪽) 2(오른쪽) 3(위) = Game.DIR 순서, bomb/needle: 0 또는 1
     public static final String INPUT = "INPUT";
-    // RESULT|winnerSlot|안내문           서버 -> 방 전원. 무승부이면 winnerSlot = -1. 이후 방은 대기 상태로 돌아간다
+    // RESULT|winner|안내문               서버 -> 방 전원. winner는 이긴 팀 번호(개인전은 자리 번호와 같다), 승자가 없으면 -1
+    //                                    이후 방은 대기 상태로 돌아간다
     public static final String RESULT = "RESULT";
     // UDP HELLO|token                    클라이언트 -> 서버 udpPort. 경기 중 1초마다. 서버는 token으로 방과 자리를 찾아 주소를 기억
     // UDP STATE                          서버 -> 클라이언트. StateCodec.encode() 바이트, 초당 20회
 
     public static final String HELLO = "HELLO";             // UDP: 상태를 보내 달라는 요청 겸 생존 신호
     public static final String BYE = "BYE";                 // UDP: 그만 보내 달라는 요청
+    public static final String FREE = "FREE", TEAM = "TEAM"; // START의 mode 값
 
     private Protocol() {}
 

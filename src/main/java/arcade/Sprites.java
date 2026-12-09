@@ -1,5 +1,6 @@
 package arcade;
 
+import arcade.core.Game;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
