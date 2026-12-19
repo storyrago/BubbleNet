@@ -72,7 +72,7 @@ public final class Spectate {
         private volatile boolean running = true;
         public volatile int received, outOfOrder, lost, bad, silences, lastSeq;
 
-        private final byte[] hello;                  // 관전은 "HELLO", 대전은 "HELLO|token"
+        private final byte[] hello, bye;             // 관전은 "HELLO"와 "BYE", 대전은 "HELLO|token"과 "BYE|token"
 
         public Receiver(String host, int port, Consumer<byte[]> onState, Consumer<String> onStatus) throws IOException {
             this(host, port, StateCodec.MAX_PACKET, Protocol.HELLO, onState, onStatus);
@@ -92,6 +92,7 @@ public final class Spectate {
             this.server = new InetSocketAddress(InetAddress.getByName(host), port);   // UnknownHostException 가능
             this.bufferSize = bufferSize; this.onState = onState; this.onStatus = onStatus;
             this.hello = hello.getBytes(StandardCharsets.UTF_8);
+            this.bye = (Protocol.BYE + hello.substring(Protocol.HELLO.length())).getBytes(StandardCharsets.UTF_8);
             socket.setSoTimeout(SILENCE_MS);         // receive가 1초 넘게 막히면 SocketTimeoutException
             setDaemon(true);
         }
@@ -135,7 +136,7 @@ public final class Spectate {
 
         public void close() {
             running = false;
-            try { byte[] bye = Protocol.BYE.getBytes(StandardCharsets.UTF_8); socket.send(new DatagramPacket(bye, bye.length, server)); }
+            try { socket.send(new DatagramPacket(bye, bye.length, server)); }
             catch (IOException ignored) {}
             socket.close();
         }

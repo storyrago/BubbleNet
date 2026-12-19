@@ -38,9 +38,22 @@ public class Rooms {
         return true;
     }
 
-    /** 경기 시작도 Rooms의 잠금 안에서 한다. 그래서 join의 playing() 검사와 실제 입장 사이에 경기가 시작되지 않는다. */
+    /** 경기 시작도 Rooms의 잠금 안에서 한다. 그래서 join의 playing() 검사와 실제 입장 사이에 경기가 시작되지 않는다. theme이 null이면 방 설정대로. */
     synchronized void start(ClientHandler c, Game.Theme theme, Game.Mode mode) {
-        String error = c.room == null ? "START: 먼저 방에 입장하세요" : c.room.start(c, udp, theme, mode);
+        reply(c, c.room == null ? "START: 먼저 방에 입장하세요" : c.room.start(c, udp, theme, mode));
+    }
+
+    /** 방 설정(맵, 모드)을 바꾼다. 방장만 할 수 있다. */
+    synchronized void set(ClientHandler c, Game.Theme theme, Game.Mode mode) {
+        reply(c, c.room == null ? "ROOM_SET: 먼저 방에 입장하세요" : c.room.set(c, theme, mode));
+    }
+
+    /** 빈 자리로 옮긴다. 입장과 같은 잠금 안에서 처리하므로 두 사람이 같은 자리를 동시에 요청해도 한 명만 앉는다. */
+    synchronized void seat(ClientHandler c, int seat) {
+        reply(c, c.room == null ? "SEAT: 먼저 방에 입장하세요" : c.room.seat(c, seat));
+    }
+
+    private static void reply(ClientHandler c, String error) {
         if (error != null) c.send(Protocol.join(Protocol.ERR, error));
     }
 

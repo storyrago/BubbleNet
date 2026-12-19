@@ -6,13 +6,17 @@ public final class Protocol {
     public static final int UDP_PORT = 5556;                // UDP: 경기 상태(STATE)
     public static final String SEP = "|";
 
-    public static final String JOIN = "JOIN";               // JOIN|닉네임
+    public static final String JOIN = "JOIN";               // JOIN|닉네임. 접속 후 첫 메시지. 다른 접속이 쓰고 있는 닉네임이면 ERR로 거절
     public static final String ROOM_CREATE = "ROOM_CREATE"; // ROOM_CREATE|방이름
     public static final String ROOM_JOIN = "ROOM_JOIN";     // ROOM_JOIN|방번호
     public static final String ROOM_LEAVE = "ROOM_LEAVE";   // ROOM_LEAVE
     public static final String ROOM_LIST = "ROOM_LIST";     // ROOM_LIST|번호,이름,인원;...
-    public static final String ROOM_STATE = "ROOM_STATE";   // ROOM_STATE|방번호|닉1,닉2,...|host
+    public static final String ROOM_STATE = "ROOM_STATE";   // ROOM_STATE|방번호|닉1,닉2,...|host|자리1,자리2,...
                                                             // 첫 번째 닉이 방장. host는 받는 사람이 방장이면 1, 아니면 0
+                                                            // 자리 목록은 닉 목록과 같은 순서. 값은 경기에서의 자리 번호(0~3)
+    public static final String ROOM_SET = "ROOM_SET";       // ROOM_SET|theme|mode  방장 -> 서버: 방 설정을 바꾼다
+                                                            //                      서버 -> 방 전원: 바뀐 설정. 입장한 사람에게도 보낸다
+    public static final String SEAT = "SEAT";               // SEAT|자리(0~3)  빈 자리로 옮긴다. 팀전은 자리 0,1 대 자리 2,3
     public static final String CHAT = "CHAT";               // CHAT|내용 / CHAT|닉네임|내용
     public static final String SYS = "SYS";                 // SYS|안내문
     public static final String ERR = "ERR";                 // ERR|형식이 틀린 이유 (연결은 유지)
@@ -20,7 +24,7 @@ public final class Protocol {
     // ---- 경기. TCP로 보내는 것: START, INPUT, RESULT / UDP로 보내는 것: HELLO, STATE ----
     // START 또는 START|theme|mode        클라이언트 -> 서버. 방장만 가능. 방 인원 1~4명, 빈 자리는 AI
     //                                    theme은 Game.Theme 이름, mode는 FREE(개인전) 또는 TEAM(자리 0,1 대 자리 2,3)
-    //                                    인자가 없으면 VILLAGE, FREE
+    //                                    인자가 없으면 방 설정(ROOM_SET으로 정한 값, 처음에는 VILLAGE, FREE)으로 시작
     // START|seed|theme|udpPort|slot|token|닉0,닉1,닉2,닉3|mode
     //                                    서버 -> 방 전원. slot은 받는 사람의 자리(0~3), AI 자리의 닉은 빈 문자열
     //                                    token은 UDP 등록용 문자열
@@ -35,7 +39,7 @@ public final class Protocol {
     // UDP STATE                          서버 -> 클라이언트. StateCodec.encode() 바이트, 초당 20회
 
     public static final String HELLO = "HELLO";             // UDP: 상태를 보내 달라는 요청 겸 생존 신호
-    public static final String BYE = "BYE";                 // UDP: 그만 보내 달라는 요청
+    public static final String BYE = "BYE";                 // UDP: 그만 보내 달라는 요청. 대전에서는 BYE|token
     public static final String FREE = "FREE", TEAM = "TEAM"; // START의 mode 값
 
     private Protocol() {}

@@ -41,7 +41,7 @@ public class LoginPanel extends JPanel {
         south.add(connectButton, BorderLayout.EAST);
         south.add(status, BorderLayout.CENTER);
         root.add(south, BorderLayout.SOUTH);
-        root.setPreferredSize(new Dimension(340, 200));
+        root.setPreferredSize(new Dimension(420, 200));
     }
 
     /** 포트 입력값 검사. NumberFormatException은 IllegalArgumentException의 하위 클래스라 한 종류로 묶인다. */
@@ -63,12 +63,15 @@ public class LoginPanel extends JPanel {
         status.setText("접속 중...");
         Thread worker = new Thread(() -> {
             try {
-                lobby.net.connect(host, port, nick);                         // 최대 3초 블로킹
-                SwingUtilities.invokeLater(() -> onConnected.accept(lobby));
+                lobby.net.connect(host, port, nick);                         // 연결과 JOIN 응답까지. 각각 최대 3초
+                SwingUtilities.invokeLater(() -> onConnected.accept(lobby)); // 대기실 창을 연다
             } catch (IOException ex) {                                       // 체크 예외: 반드시 처리해야 컴파일된다
                 SwingUtilities.invokeLater(() -> {
                     status.setText(NetClient.describe(ex));
                     connectButton.setEnabled(true);
+                    if (ex instanceof NetClient.JoinRejectedException) {     // 닉네임만 고쳐 다시 시도할 수 있게 한다
+                        nickField.requestFocusInWindow(); nickField.selectAll();
+                    }
                 });
             }
         }, "connect");

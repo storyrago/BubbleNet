@@ -103,7 +103,7 @@ JDK 26에서 Java 17 타깃 컴파일 및 헤드리스 테스트/PNG 렌더링�
 
 ## 네트워크
 
-대기실(접속·방·채팅)과 경기 시작·입력·결과는 TCP 5555, 경기 상태 전송은 UDP 5556을 사용합니다. 방장이 대기실에서 맵과 모드(개인전, 팀전)를 고르고 "게임 시작"을 누르면 방 사람들끼리(빈 자리는 AI) 대전하고, 끝나면 대기실로 돌아옵니다. 사람이 모두 탈락하면 경기는 바로 끝납니다. 조작은 방향키, Space(풍선), N(바늘)이고 경기 화면 아래의 "방 나가기"로 언제든 대기실로 돌아올 수 있습니다.
+대기실(접속·방·채팅)과 경기 시작·입력·결과는 TCP 5555, 경기 상태 전송은 UDP 5556을 사용합니다. 같은 닉네임은 한 명만 접속할 수 있습니다. 방에 들어가면 자리 네 개가 보이고, 빈 자리를 골라 "선택한 자리로 이동"을 누르면 자리(팀전에서는 1·2번이 1팀, 3·4번이 2팀)를 바꿀 수 있습니다. 방장이 고른 맵과 모드는 다른 참가자의 대기실에도 표시됩니다. 방장이 대기실에서 맵과 모드(개인전, 팀전)를 고르고 "게임 시작"을 누르면 방 사람들끼리(빈 자리는 AI) 대전하고, 끝나면 대기실로 돌아옵니다. 사람이 모두 탈락하면 경기는 바로 끝납니다. 조작은 방향키, Space(풍선), N(바늘)이고 경기 화면 아래의 "방 나가기"로 언제든 대기실로 돌아올 수 있습니다.
 
 ```sh
 sh test.sh                                              # 전체 컴파일 + 규칙 테스트
@@ -133,8 +133,10 @@ java -cp build/classes arcade.ExpUdp                                 # STATE 크
 java -Djava.awt.headless=true -cp build/classes arcade.ExpClientEx   # 접속 실패, 형식이 틀린 메시지
 java -Djava.awt.headless=true -cp build/classes arcade.ExpMatch    # 봇으로 대전을 끝까지 진행(약 4분), 지연·끊김·동시성
 java -Djava.awt.headless=true -cp build/classes arcade.ExpMirror     # 20Hz 수신 화면 오차, 서버 무응답 감지
-# 아래 둘은 서버를 먼저 띄워 둔다: java -cp build/classes arcade.server.GameServer 6601 6602
+# 아래는 서버를 먼저 띄워 둔다: java -cp build/classes arcade.server.GameServer 6601 6602
 java -cp build/classes arcade.ExpTune 6601 ABCE                      # 방장 위임, 맵·모드, 조기 종료, 손실·지연 중계기
 java -cp build/classes arcade.ExpTune 6601 D <서버 PID>              # 서버를 150ms 멈췄을 때의 STATE 간격
 java -Djava.awt.headless=true -cp build/classes arcade.ExpLobby 6601 build/shots   # 대기실 패널 두 개로 버튼 동작 확인
+java -cp build/classes arcade.ExpSeat 6601 ABCD                      # 닉네임 중복 거절, 방 설정 알림, 자리 선택, 네 명 팀전 세 판
+java -Djava.awt.headless=true -cp build/classes arcade.ExpRoomUi 6601 build/shots  # 접속 거절 안내, 방 설정 표시, 자리 이동
 ```

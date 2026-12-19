@@ -12,14 +12,16 @@ public class ClientHandler extends Thread {
     private final Socket socket;
     private final Rooms rooms;
     private final List<ClientHandler> clients;
+    private final Nicknames names;
+    private boolean joined;                                  // JOIN으로 닉네임을 등록했는가
     private BufferedReader in;
     private PrintWriter out;
     private boolean sendFailed;
     String nickname = "?";
     Room room;
 
-    ClientHandler(Socket socket, Rooms rooms, List<ClientHandler> clients) {
-        this.socket = socket; this.rooms = rooms; this.clients = clients;
+    ClientHandler(Socket socket, Rooms rooms, List<ClientHandler> clients, Nicknames names) {
+        this.socket = socket; this.rooms = rooms; this.clients = clients; this.names = names;
     }
 
     @Override public void run() {
@@ -41,15 +43,21 @@ public class ClientHandler extends Thread {
         } finally {
             clients.remove(this);
             rooms.leave(this);                                  // 방에서 제거 + 퇴장 알림 + 방 목록 갱신
+            if (joined) names.release(nickname);                // 같은 닉네임으로 다시 접속할 수 있게 한다
             try { socket.close(); } catch (IOException ignored) {}
         }
     }
 
     /** 메시지 한 줄을 처리한다. 형식이 틀리면 직접 처리하지 않고 호출한 쪽(run)으로 전파한다. */
     private void handle(String[] f) throws BadMessageException {
+        if (!joined && !f[0].equals(Protocol.JOIN))
+            throw new BadMessageException(f[0] + ": 먼저 JOIN으로 닉네임을 정해야 함");
         switch (f[0]) {
             case Protocol.JOIN:
-                nickname = checkNickname(Protocol.need(f, 2)[1]);
+                if (joined) throw new BadMessageException("JOIN: 이미 닉네임을 정함 (" + nickname + ")");
+                String name = checkNickname(Protocol.need(f, 2)[1]);
+                if (!names.claim(name)) throw new BadMessageException("JOIN: 이미 사용 중인 닉네임 \"" + name + "\"");
+                nickname = name; joined = true;
                 send(Protocol.join(Protocol.SYS, nickname + "님 환영합니다"));
                 send(Protocol.join(Protocol.ROOM_LIST, rooms.list()));
                 break;
@@ -62,24 +70,39 @@ public class ClientHandler extends Thread {
                 if (room != null) room.broadcast(Protocol.join(Protocol.CHAT, nickname, f[1]));
                 else send(Protocol.join(Protocol.SYS, "먼저 방에 입장하세요"));
                 break;
+            case Protocol.ROOM_SET:
+                if (f.length != 3) throw new BadMessageException("ROOM_SET: 필드는 3개여야 하는데 " + f.length + "개를 받음");
+                rooms.set(this, theme(f[0], f[1]), mode(f[0], f[2]));
+                break;
+            case Protocol.SEAT:
+                if (f.length != 2) throw new BadMessageException("SEAT: 필드는 2개여야 하는데 " + f.length + "개를 받음");
+                int seat = Protocol.intField(f, 1);
+                if (seat < 0 || seat > 3) throw new BadMessageException("SEAT: 자리는 0~3 이어야 함 (" + seat + ")");
+                rooms.seat(this, seat);
+                break;
             case Protocol.START: start(f); break;
             case Protocol.INPUT: input(f); break;
             default: throw new BadMessageException("알 수 없는 메시지 종류: \"" + f[0] + "\"");
         }
     }
 
-    /** START 또는 START|theme|mode. 맵과 모드 이름을 먼저 검사하고, 방장인지와 경기 중인지는 Rooms와 Room이 검사한다. */
+    /** START 또는 START|theme|mode. 인자가 없으면 방 설정대로 시작한다. 방장인지와 경기 중인지는 Rooms와 Room이 검사한다. */
     private void start(String[] f) throws BadMessageException {
-        Game.Theme theme = Game.Theme.VILLAGE;
-        Game.Mode mode = Game.Mode.SOLO;
-        if (f.length != 1) {
-            if (f.length != 3) throw new BadMessageException("START: 필드는 1개 또는 3개여야 하는데 " + f.length + "개를 받음");
-            try { theme = Game.Theme.valueOf(f[1]); }      // 언체크 예외를 체크 예외로 바꿔 던진다
-            catch (IllegalArgumentException e) { throw new BadMessageException("START: 알 수 없는 맵 \"" + f[1] + "\""); }
-            if (f[2].equals(Protocol.TEAM)) mode = Game.Mode.TEAM;
-            else if (!f[2].equals(Protocol.FREE)) throw new BadMessageException("START: mode는 FREE 또는 TEAM (\"" + f[2] + "\")");
-        }
-        rooms.start(this, theme, mode);
+        if (f.length == 1) { rooms.start(this, null, null); return; }
+        if (f.length != 3) throw new BadMessageException("START: 필드는 1개 또는 3개여야 하는데 " + f.length + "개를 받음");
+        rooms.start(this, theme(f[0], f[1]), mode(f[0], f[2]));
+    }
+
+    /** 맵 이름을 Game.Theme으로 바꾼다. Enum.valueOf가 던지는 언체크 예외를 체크 예외로 바꿔 던진다. */
+    private static Game.Theme theme(String kind, String name) throws BadMessageException {
+        try { return Game.Theme.valueOf(name); }
+        catch (IllegalArgumentException e) { throw new BadMessageException(kind + ": 알 수 없는 맵 \"" + name + "\""); }
+    }
+
+    private static Game.Mode mode(String kind, String name) throws BadMessageException {
+        if (name.equals(Protocol.TEAM)) return Game.Mode.TEAM;
+        if (name.equals(Protocol.FREE)) return Game.Mode.SOLO;
+        throw new BadMessageException(kind + ": mode는 FREE 또는 TEAM (\"" + name + "\")");
     }
 
     /** INPUT|dir|bomb|needle. 형식은 경기 중이 아니어도 검사하고, 경기 중이 아니면 내용은 버린다. */

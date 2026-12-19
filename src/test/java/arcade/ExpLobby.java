@@ -92,8 +92,9 @@ public class ExpLobby {
         ui(() -> System.out.println("  경기 화면의 [방 나가기] 버튼: 포커스 가능 " + a.match.leaveButton.isFocusable() + ", JButton이 포커스를 가졌을 때 SPACE에 묶인 동작 \""
                 + new JButton().getInputMap(JComponent.WHEN_FOCUSED).get(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0)) + "\""));
         int before = b.match.receiver().received; long t0 = System.nanoTime();
+        int aliceSeat = a.match.slot;                                           // 자리는 입장 순서가 아니라 서버가 알려 준 값
         ui(() -> a.match.leaveButton.doClick());
-        while (b.match.game().players.get(1).life != Game.Life.OUT && System.nanoTime() - t0 < 3_000_000_000L) Thread.sleep(1);
+        while (b.match.game().players.get(aliceSeat).life != Game.Life.OUT && System.nanoTime() - t0 < 3_000_000_000L) Thread.sleep(1);
         double ms = (System.nanoTime() - t0) / 1e6;
         settle(1000);
         ui(() -> {

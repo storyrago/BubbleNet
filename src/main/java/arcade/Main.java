@@ -56,6 +56,7 @@ public final class Main {
     }
     static final class Panel extends JPanel {
         static final int W=800,H=600,T=40,BX=20,BY=30;
+        static final int TAG_TOP=0,TAG_H=12; // 이름표: 맨 윗줄에서의 위쪽 좌표, 높이
         static final BufferedImage MATCH_FRAME=Sprites.load("match-frame");
         double matchClock;
         final Set<Integer> keys=new HashSet<>();
@@ -184,9 +185,10 @@ public final class Main {
             // 이름표는 모든 줄을 그린 뒤에 머리 위에 그린다. 발밑에 두면 맨 아랫줄에서 경기판 밖으로 나가고, 줄 단위로 그리면 다음 줄의 상자에 가려진다
             for(Game.Player p:game.players)if(p.life!=Game.Life.OUT){
                 int px=(int)(BX+p.renderX()*T+20),py=(int)(BY+p.renderY()*T+38),top=py-(p.life==Game.Life.TRAPPED?78:70);
-                if(top<1)top=p.life==Game.Life.TRAPPED?py+2:1; // 맨 윗줄: 위로 올릴 자리가 없다. 갇혀 있으면 게이지와 겹치므로 발밑에 둔다
+                if(top<TAG_TOP)top=p.life==Game.Life.TRAPPED?py+2:TAG_TOP; // 맨 윗줄: 경기판 위쪽 여백의 맨 위에 붙인다. 갇혀 있으면 게이지와 겹치므로 발밑에 둔다
                 String tag=label(p);int tw=Math.max(32,tag.length()*9+8);
-                Art.round(board,px-tw/2,top,tw,12,6,tagColor(p));Art.center(board,tag,px,top+9,8,Color.WHITE);
+                int left=Math.max(BX+1,Math.min(px-tw/2,BX+Game.COLS*T-tw-1)); // 양 끝 칸: 경기판 밖으로 나가 잘리지 않게 안쪽으로 민다
+                Art.round(board,left,top,tw,TAG_H,6,tagColor(p));Art.center(board,tag,left+tw/2,top+TAG_H-3,8,Color.WHITE);
             }
             for(Game.Particle p:game.particles){board.setColor(p.wood?new Color(242,183,100):new Color(216,252,255));board.fillOval((int)(BX+p.x*T),(int)(BY+p.y*T),p.wood?6:4,p.wood?6:9);}board.dispose();
             sidebar(g);

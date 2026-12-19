@@ -13,6 +13,7 @@ import java.util.Vector;
 public class GameServer {
     static final List<ClientHandler> clients = new Vector<>();   // 여러 서비스 스레드가 동시에 add/remove
     static final Rooms rooms = new Rooms(clients);
+    static final Nicknames names = new Nicknames();                // 접속 중인 닉네임. JOIN에서 중복을 거절한다
 
     public static void main(String[] args) {
         int port, udpPort;
@@ -43,7 +44,7 @@ public class GameServer {
             try {
                 while (true) {
                     Socket socket = server.accept();             // 접속이 올 때까지 블로킹
-                    ClientHandler handler = new ClientHandler(socket, rooms, clients);
+                    ClientHandler handler = new ClientHandler(socket, rooms, clients, names);
                     clients.add(handler);
                     handler.start();                             // 클라이언트 전용 서비스 스레드
                     System.out.println("[SERVER] 접속: " + socket.getInetAddress() + " 현재 " + clients.size() + "명");

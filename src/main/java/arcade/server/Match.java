@@ -4,7 +4,6 @@ import arcade.core.Game;
 import arcade.core.StateCodec;
 import arcade.net.Protocol;
 import java.net.SocketAddress;
-import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
@@ -37,17 +36,18 @@ public class Match implements Runnable {
     private final Queue<Integer> dropped = new ConcurrentLinkedQueue<>();    // 나간 자리. 틱 스레드가 꺼내 탈락 처리
     private int humans;                                                      // 틱 스레드만 사용
 
-    /** Room의 잠금 안에서 호출된다. members 순서가 곧 자리 번호. */
-    Match(Room room, List<ClientHandler> members, MatchUdp udp, Game.Theme theme, Game.Mode mode) {
+    /** Room의 잠금 안에서 호출된다. seated[i]는 자리 i에 앉은 사람, 빈 자리는 null(AI). */
+    Match(Room room, ClientHandler[] seated, MatchUdp udp, Game.Theme theme, Game.Mode mode) {
         this.room = room; this.udp = udp;
         seed = ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE);
-        for (int i = 0; i < members.size(); i++) {
-            seats.set(i, members.get(i));
-            names[i] = members.get(i).nickname;
+        for (int i = 0; i < 4; i++) {
+            if (seated[i] == null) continue;
+            seats.set(i, seated[i]);
+            names[i] = seated[i].nickname;
             tokens[i] = udp.register(this, i);
+            humans++;
         }
-        humans = members.size();
-        game = new Game(seed, mode, theme, names);
+        game = new Game(seed, mode, theme, names);     // 이름이 null인 자리는 Game이 AI로 채운다
     }
 
     /** 자리마다 다른 START 줄(slot, token)을 보내고 틱 스레드를 시작한다. */
